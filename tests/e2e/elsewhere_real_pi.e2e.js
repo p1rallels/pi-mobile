@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { sandboxServerEnv, scrubbedEnv } from "../support/sandbox_env.js";
 
-const PI_CLI = resolve("node_modules/@earendil-works/pi-coding-agent/dist/cli.js");
+// pi-web's own pi by default; PI_WEB_E2E_PI_CLI runs another one, such as the global pi subs run on when it's behind the pin
+const PI_CLI = resolve(process.env.PI_WEB_E2E_PI_CLI || "node_modules/@earendil-works/pi-coding-agent/dist/cli.js");
 const FAUX_EXTENSION = resolve("tests/support/faux_pi_extension.ts");
 
 function freePort() {
