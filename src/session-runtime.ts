@@ -278,6 +278,19 @@ const STATE_PATCH_EVENTS: ReadonlySet<AgentSessionEvent["type"]> = new Set<Agent
 	"thinking_level_changed",
 ]);
 
+/**
+ * Entries pi appends outside a run that change what the state shows: an extension's compaction at a turn boundary (a
+ * relay reset) empties the context, a usage entry (the cache warmer's, between runs since pi 1.5.1) moves the totals.
+ */
+function isStateEntry(event: AgentSessionEvent): boolean {
+	return event.type === "entry_appended" && (event.entry.type === "compaction" || event.entry.type === "usage");
+}
+
+/** A usage entry is pi's bookkeeping (a cache warm), not something the user or the agent did: no activity for the idle sweep or the list. */
+function isActivity(event: AgentSessionEvent): boolean {
+	return !(event.type === "entry_appended" && event.entry.type === "usage");
+}
+
 const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const satisfies readonly SessionThinkingLevel[];
 
 function isThinkingLevel(value: string): value is SessionThinkingLevel {
@@ -1592,6 +1605,10 @@ export class PiWebRuntime implements MailHost {
 			this.rememberDetached(runtime);
 			this.disposeRuntime(runtime);
 		}
+		// an OAuth refresh may have spent the old single-use refresh token already: exiting before the new one is saved
+		// loses the login (pi 1.5.1 waits too, #11692)
+		const credentialWrites = this.modelRuntimePromise.then((modelRuntime) => modelRuntime.settleCredentialWrites()).catch(() => undefined);
+		await Promise.race([credentialWrites, new Promise((resolve) => setTimeout(resolve, timeoutMs))]);
 		await this.detachedWrites;
 	}
 
@@ -2057,7 +2074,7 @@ export class PiWebRuntime implements MailHost {
 		};
 
 		const unsubscribe = session.subscribe((event: AgentSessionEvent) => {
-			runtime.modifiedAtMs = Date.now();
+			if (isActivity(event)) runtime.modifiedAtMs = Date.now();
 			runtime.live = reduceLiveSnapshot(runtime.live, event);
 			const inspection =
 				this.tripwireMode === "on"
@@ -2088,8 +2105,7 @@ export class PiWebRuntime implements MailHost {
 			if (event.type === "message_end") {
 				queueMicrotask(() => this.broadcast(sessionId, { type: "state_patch", patch: buildPatch(session, runtime.git.current()) }));
 			}
-			// an extension's compaction at a turn boundary (a relay reset) empties the context without compaction events
-			if (event.type === "entry_appended" && event.entry.type === "compaction") {
+			if (isStateEntry(event)) {
 				this.broadcast(sessionId, { type: "state_patch", patch: buildPatch(session, runtime.git.current()) });
 			}
 			if (event.type === "entry_appended" || event.type === "compaction_end") this.patchRelay(runtime);

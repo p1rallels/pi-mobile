@@ -120,4 +120,21 @@ describe("session lifecycle", () => {
 		expect(await again.loadDetachedSessions()).toBe(0);
 		await expect(again.attachSession(sessionId, sessionFile, clientId)).rejects.toThrow("session_not_attachable");
 	});
+
+	test("shutdown waits for a credential write under way (an OAuth refresh), but no longer than its timeout", async () => {
+		const { runtime, modelRuntime } = await persistedSession();
+		let saved = false;
+		modelRuntime.settleCredentialWrites = async () => {
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			saved = true;
+		};
+		await runtime.shutdown(1_000);
+		expect(saved).toBe(true);
+
+		const stuck = new PiWebRuntime({ modelRuntime });
+		modelRuntime.settleCredentialWrites = () => new Promise<void>(() => {});
+		const startedAt = Date.now();
+		await stuck.shutdown(200);
+		expect(Date.now() - startedAt).toBeLessThan(1_000);
+	});
 });
