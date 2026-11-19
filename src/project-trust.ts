@@ -110,13 +110,15 @@ export function projectTrustPrompt(rawCwd: string): ApiProjectTrustPrompt {
 }
 
 /**
- * Like the cli without command-line overrides: no protected resources, then the closest saved decision in
- * trust.json, then the fallback mode. Returns null when the user has to be asked.
+ * Like the cli without command-line overrides: the closest saved decision in trust.json, then trusted when there are
+ * no protected resources, then the fallback mode. Returns null when the user has to be asked. A saved "Do not trust"
+ * holds for a folder with nothing to gate too (pi 1.5.0), so extensions' ctx.isProjectTrusted() agrees with the cli.
  */
 export function resolveProjectTrust(cwd: string, store: TrustStore, mode: ProjectTrustMode): ApiProjectTrust | null {
-	if (!hasTrustRequiringProjectResources(cwd)) return { trusted: true, gated: false, source: "no_resources" };
+	const gated = hasTrustRequiringProjectResources(cwd);
 	const saved = store.get(cwd);
-	if (saved !== null) return { trusted: saved, gated: true, source: "saved" };
+	if (saved !== null) return { trusted: saved, gated, source: "saved" };
+	if (!gated) return { trusted: true, gated: false, source: "no_resources" };
 	switch (mode) {
 		case "always":
 			return { trusted: true, gated: true, source: "setting" };

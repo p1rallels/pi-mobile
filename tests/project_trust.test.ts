@@ -64,6 +64,13 @@ describe("project trust rules", () => {
 		expect(resolveProjectTrust(gated, memoryStore({ [dirname(gated)]: true }), "never")).toEqual({ trusted: true, gated: true, source: "saved" });
 	});
 
+	test("a saved decision holds in a folder with nothing to gate too, like pi since 1.5.0", async () => {
+		const plain = await project(false);
+		expect(resolveProjectTrust(plain, memoryStore({ [plain]: false }), "always")).toEqual({ trusted: false, gated: false, source: "saved" });
+		expect(resolveProjectTrust(plain, memoryStore({ [dirname(plain)]: true }), "never")).toEqual({ trusted: true, gated: false, source: "saved" });
+		expect(resolveProjectTrust(plain, memoryStore(), "never")).toEqual({ trusted: true, gated: false, source: "no_resources" });
+	});
+
 	test("offers the cli's choices and saves only the remembered ones", async () => {
 		const cwd = await project(true);
 		expect(projectTrustPrompt(cwd).options.map((option) => option.choice)).toEqual(["trust", "trust_parent", "trust_session", "distrust", "distrust_session"]);
@@ -117,6 +124,23 @@ describe("project trust in sessions", () => {
 		const again = await runtime.startSession({ cwd, clientId });
 		expect(runtime.getSessionState(again.sessionId).projectTrust.source).toBe("saved");
 		await runtime.release(again.sessionId, { clientId });
+	});
+
+	test("a saved Do not trust holds in a folder with nothing to gate, and extensions see it", async () => {
+		const cwd = await project(false);
+		const probe = `export default function (pi) { pi.on("session_start", (_event, ctx) => ctx.ui.setStatus("trust", String(ctx.isProjectTrusted()))); }`;
+		const viewer = { connectionId: "c", clientId: "c", send() {}, close() {} };
+		const { runtime: setup, sessionId: setupId, clientId, agentDir, modelRuntime } = await startFauxSession([], { cwd, extensions: { "probe.ts": probe } });
+		expect(setup.connectClient(setupId, viewer).init.ui.statuses).toEqual({ trust: "true" });
+		await setup.release(setupId, { clientId });
+
+		new ProjectTrustStore(agentDir).set(cwd, false);
+		const runtime = new PiWebRuntime({ modelRuntime });
+		const { sessionId } = await runtime.startSession({ cwd, clientId });
+		const { init } = runtime.connectClient(sessionId, viewer);
+		expect(init.state.projectTrust).toEqual({ trusted: false, gated: false, source: "saved" });
+		expect(init.ui.statuses).toEqual({ trust: "false" });
+		await runtime.release(sessionId, { clientId });
 	});
 
 	test("re-attaches a session with the trust it ran with instead of asking again", async () => {
