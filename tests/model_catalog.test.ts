@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { ModelsError } from "@earendil-works/pi-ai";
 import { join } from "node:path";
-import { refreshModelCatalogs } from "../src/model-catalog.ts";
+import { judgeRefresh, refreshModelCatalogs } from "../src/model-catalog.ts";
+
+const staleLogin = (provider: string) => new ModelsError("oauth", `OAuth refresh failed for ${provider}: invalid_grant`);
 
 describe("model catalog refresh", () => {
 	test("forces a network refresh into the agent model store", async () => {
@@ -44,6 +47,29 @@ describe("model catalog refresh", () => {
 		});
 
 		await expect(refresh).rejects.toThrow("Could not refresh model catalogs: anthropic: unavailable; openai: unauthorized");
+	});
+
+	test("a stale login skips that provider's catalog with a warning, like pi update --models", async () => {
+		const refreshed = await refreshModelCatalogs({
+			createModelRuntime: async () => ({
+				refresh: async () => ({ aborted: false, errors: new Map([["radius", staleLogin("radius")]]) }),
+			}),
+		});
+
+		expect(refreshed.warnings).toEqual(["skipped model catalog for radius: OAuth refresh failed for radius: invalid_grant (log in again with `pi auth login radius`)"]);
+	});
+
+	test("only errors other than a stale login fail the refresh", () => {
+		const judged = judgeRefresh(
+			new Map<string, Error>([
+				["radius", staleLogin("radius")],
+				["openrouter", new ModelsError("model_source", "fetch failed")],
+				["anthropic", new Error("network down")],
+			]),
+		);
+
+		expect(judged.warnings).toHaveLength(1);
+		expect(judged.failures).toEqual(["openrouter: fetch failed", "anthropic: network down"]);
 	});
 
 	test("aborts refreshes after the timeout", async () => {

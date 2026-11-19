@@ -199,8 +199,9 @@ async function commandUpdate(args: ParsedArgs): Promise<void> {
 	if (args.flags.get("timeout") === true) throw new Error("Missing value for --timeout");
 	const timeoutSeconds = flagInt(args.flags, "timeout", 15);
 	if (timeoutSeconds < 1 || timeoutSeconds > 300) throw new Error("Invalid --timeout: expected 1 to 300 seconds");
-	await refreshModelCatalogs({ timeoutMs: timeoutSeconds * 1_000 });
-	console.log("model catalogs refreshed");
+	const { warnings } = await refreshModelCatalogs({ timeoutMs: timeoutSeconds * 1_000 });
+	for (const warning of warnings) console.warn(`warning: ${warning}`);
+	console.log(warnings.length > 0 ? "the other model catalogs refreshed" : "model catalogs refreshed");
 }
 
 async function commandDeviceIssue(args: ParsedArgs): Promise<void> {

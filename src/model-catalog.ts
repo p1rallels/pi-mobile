@@ -24,7 +24,31 @@ interface RefreshModelCatalogOptions {
 	createModelRuntime?: (options: ModelRuntimeCreateOptions) => Promise<ModelCatalogRuntime>;
 }
 
-export async function refreshModelCatalogs(options: RefreshModelCatalogOptions = {}): Promise<void> {
+/** Providers whose catalog was skipped, each with a line to show; the other catalogs refreshed. */
+export interface ModelCatalogRefresh {
+	warnings: string[];
+}
+
+/** pi-ai's ModelsError with code "oauth": a login's token refresh failed, so only that provider's catalog is out of reach. */
+function isStaleLogin(error: Error): boolean {
+	return "code" in error && error.code === "oauth";
+}
+
+/**
+ * pi's own rule for `pi update --models` (1.5.1): a stale login skips that provider's catalog with a warning; any other
+ * provider error fails the refresh.
+ */
+export function judgeRefresh(errors: ReadonlyMap<string, Error>): { warnings: string[]; failures: string[] } {
+	const entries = [...errors];
+	return {
+		warnings: entries
+			.filter(([, error]) => isStaleLogin(error))
+			.map(([provider, error]) => `skipped model catalog for ${provider}: ${error.message} (log in again with \`pi auth login ${provider}\`)`),
+		failures: entries.filter(([, error]) => !isStaleLogin(error)).map(([provider, error]) => `${provider}: ${error.message}`),
+	};
+}
+
+export async function refreshModelCatalogs(options: RefreshModelCatalogOptions = {}): Promise<ModelCatalogRefresh> {
 	const agentDir = options.agentDir ?? getAgentDir();
 	const createModelRuntime = options.createModelRuntime ?? ModelRuntime.create;
 	const controller = new AbortController();
@@ -44,10 +68,9 @@ export async function refreshModelCatalogs(options: RefreshModelCatalogOptions =
 			signal: controller.signal,
 		});
 		if (result.aborted || controller.signal.aborted) throw new Error("Model catalog refresh timed out.");
-		if (result.errors.size > 0) {
-			const details = Array.from(result.errors, ([provider, error]) => `${provider}: ${error.message}`).join("; ");
-			throw new Error(`Could not refresh model catalogs: ${details}`);
-		}
+		const { warnings, failures } = judgeRefresh(result.errors);
+		if (failures.length > 0) throw new Error(`Could not refresh model catalogs: ${failures.join("; ")}`);
+		return { warnings };
 	} finally {
 		clearTimeout(timeout);
 	}
