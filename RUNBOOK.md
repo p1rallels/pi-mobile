@@ -295,6 +295,23 @@ PI_WEB_IDLE_SESSION_MINUTES=15     # fractions allowed: 0.05 sweeps a test serve
 
 At the cap a new session takes the slot of the least recently active idle session nobody watches, never one a sub counts on; with none, it's refused (`too_many_active_sessions`).
 
+## Pi versions and shared config
+
+pi-web runs the Pi SDK it pins (`piVersion` in `/health`). The `pi` on `PATH`, which subs run on, updates by itself (`pi update`). Both read `~/.pi/agent`, so keep them on the same version, and know what they share while they aren't:
+
+- **`models-store.json`**, the catalog cache. pi-web only reads it; `pi-web update --models` and the global `pi` write it. pi.dev serves catalogs per Pi version, so each writer stores its own version's lists. For anthropic, openai and openai-codex a stored list counts only when it's newer than the reader's built-in one. For openrouter the stored list replaces the built-in one, so the last writer decides what the picker shows. A terminal or RPC `pi` refreshes at start (openrouter every time, the others when last checked over 4 hours ago); `pi -p` never does.
+- **`models.json`**. One schema error anywhere (a string where a boolean goes) and Pi drops the whole file with a warning: every custom provider and hand-added model is gone until it's fixed. Check an edit on a copy first: `t=$(mktemp -d); cp models.json.new $t/models.json; PI_OFFLINE=1 PI_CODING_AGENT_DIR=$t pi --list-models; rm -rf $t` must not print `errors loading models.json`. Unknown `compat` keys are fine, so a key a newer Pi reads doesn't break an older one. A session that's already loaded keeps the model it resolved: an edit reaches it when its model is set again or the server restarts.
+- **Session files**. Pi 1.2 and 1.5 read each other's: same session version, 1.5 only adds optional fields.
+
+Since Pi 1.5.1, Anthropic sessions use message threads (a request sends only the new messages and the server continues the conversation) unless `providers.anthropic.compat.supportsMessageThreads` is `false` in `models.json`. A provider-level `compat` reaches the built-in models too.
+
+Pi 1.5.1 also keeps prompt caches warm between runs by default: `cacheWarming` in `~/.pi/agent/settings.json` is `"idle"` unless set (`"streaming"` warms only during a run, as before 1.5.1; `"off"` never). With `"idle"`, each loaded session on a model with a prompt cache (Anthropic) whose prompt is big enough to pay for it (about 96k tokens on claude-opus-5-5, 39k on claude-fable-5-2) sends a real request replaying its prompt every 4.5 minutes, up to 6 times in the 30 minutes after its last request. Each warm counts against the login's usage limits and is appended to the session file as a `usage` entry.
+
+- A warm isn't activity: it doesn't keep an unwatched session loaded or move it in the list, and the session never shows as busy, so it never holds a deploy up. The footer's tokens and cost do move.
+- It does write to an idle session's file. A session continued in a terminal `pi` while pi-web still holds it can get a warm entry after the terminal's last write, and the next resume then puts the terminal's later messages on a side branch.
+
+On SIGTERM pi-web also waits, within its 5-second limit, for an OAuth token refresh under way to be saved: the old refresh token is already spent by then, and exiting first would lose the login.
+
 ---
 
 ## Working on pi-web from pi-web

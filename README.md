@@ -35,17 +35,19 @@ bun test
 bun run test:e2e
 ```
 
-Tests never see the caller's `PI_*` env, `~/.pi/agent` or `~/.pi-web`: `bun test` preloads tests/support/preload.ts, and every server a test starts (the Playwright web server on port 4318, `PI_WEB_E2E_PORT` to change it) gets a scrubbed env and a throwaway state dir from tests/support/sandbox_env.js. Running them from inside a pi-web session is safe. In a pfs fork, whose run gets its own port block in `$PORT`, e2e defaults to `$PORT` (the mock UI to `$PORT`+1) and `scripts/sandbox` to its own state dir, so forks never share a test server (see [RUNBOOK.md](RUNBOOK.md#tests-and-dev-servers)).
+Tests never see the caller's `PI_*` env, `~/.pi/agent` or `~/.pi-web`: `bun test` preloads tests/support/preload.ts, and every server a test starts (the Playwright web server on port 4318, `PI_WEB_E2E_PORT` to change it) gets a scrubbed env and a throwaway state dir from tests/support/sandbox_env.js. Running them from inside a pi-web session is safe. In a pfs fork, whose run gets its own port block in `$PORT`, e2e defaults to `$PORT` (the mock UI to `$PORT`+1) and `scripts/sandbox` to its own state dir, so forks never share a test server (see [RUNBOOK.md](RUNBOOK.md#tests-and-dev-servers)). tests/e2e/elsewhere_real_pi.e2e.js runs the pinned SDK's `pi`; `PI_WEB_E2E_PI_CLI=<a pi's dist/cli.js>` runs another one, such as the global `pi` subs run on while it's on a different version.
 
 ## Pi updates
 
-The Pi SDK is pinned to an exact version so upstream breaking changes only land through deliberate upgrades. Refresh dynamic provider model catalogs independently of the SDK version:
+The Pi SDK is pinned to an exact version (1.5.2: `@earendil-works/pi-coding-agent`, and `@earendil-works/pi-ai` for the tests) so upstream breaking changes only land through deliberate upgrades. Refresh dynamic provider model catalogs between upgrades:
 
 ```bash
 bun run cli -- update --models
 ```
 
-Installed copies can use `pi-web update --models`. This updates the shared Pi catalog cache in ~/.pi/agent/models-store.json, matching `pi update --models`. If a provider needs longer than Pi's 15-second default, pass `--timeout <seconds>` (maximum 300).
+Installed copies can use `pi-web update --models`. This updates the shared Pi catalog cache in ~/.pi/agent/models-store.json, matching `pi update --models`. If a provider needs longer than Pi's 15-second default, pass `--timeout <seconds>` (maximum 300). A provider whose login went stale is skipped with a warning (`pi auth login <provider>` fixes it) and the others still refresh; any other error fails the command. A provider with no login at all is skipped without a word.
+
+A refresh only reaches as far as the pin: pi.dev serves each catalog per Pi version, so an older SDK keeps getting an older list, and models released later need an SDK bump. The model picker's Refresh re-reads the cache from disk and never fetches. The global `pi` shares the cache and writes its own version's lists, so keep the two on the same version (see [RUNBOOK.md](RUNBOOK.md#pi-versions-and-shared-config)).
 
 ## Secure remote setup
 
