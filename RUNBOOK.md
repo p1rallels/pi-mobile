@@ -229,6 +229,30 @@ First remote WebAuthn enrollment requires either:
 
 Credentials are stored in `~/.pi/agent/pi-web/faceid-credentials.json`.
 
+### A passkey per device
+
+After first use, a device that can't use the host's passkey (another Apple ID, or a browser that doesn't sync) adds one of its own with an approval from a device that can. It only works in secure mode with the device's certificate: there has to be a device to bind the passkey to.
+
+1. The new device's lock card offers **Add a passkey for this device** (more prominent after a failed unlock). It opens a request (`POST /api/faceid/enrollment`) and shows its 6-digit code, then polls it (`GET /api/faceid/enrollment?id=`). Only that browser on that device can read it.
+2. Every unlocked page on another device polls `GET /api/faceid/approvals` every 4 seconds while it's in sight, and shows the request in a banner: the device's registry name, its browser and the code. **Approve** runs a Face ID check of its own, made for that request (`/api/faceid/challenge` with `kind: approve`), and an unlocked page alone can't approve. **Deny** needs only the session.
+3. Once approved, the new device registers its passkey (`kind: enroll`): by itself when the page has focus, otherwise on **Create passkey**. That registration unlocks it like a normal check does, so it takes one prompt, not two.
+
+The rules:
+
+- A request lasts 5 minutes and is single-use. Each device has one at a time (a new one replaces the old), and opens at most 5 an hour. At most 32 are open across all devices. They live in memory, so a restart drops them.
+- A device never approves its own request, and approving needs a passkey the approver may use. An approval gives the approver no new session.
+- The passkey it adds is bound to the requesting device's certificate fingerprint. It verifies only from that device, and an unlock challenge lists only the unbound passkeys and the asking device's own. A device left with none it may use gets `faceid_no_passkey_for_device`, and its card offers to add one.
+- First use doesn't change: the RP's first passkey still takes `canRegisterFaceId`, and an approved enrollment is a separate path, never a first use per device.
+- **Menu → Passkeys** (the key button in the canvas HUD, or Security → Passkeys in the phone menu) lists the host's passkeys: a short id, the device it's bound to or "any device", who approved it, when it was added and last used. Removing one (`POST /api/faceid/passkeys/remove`) needs a check within the 15-minute window, and the last one can't be removed.
+- A device that's revoked, or whose name gets a new cert (`device issue` again), loses its bound passkey: the door refuses the old cert at once, and the entry is dropped the next time the list is read or a passkey is removed. Renewing a device's cert means approving its passkey again. The drop never empties an RP, since an empty RP would be open to first use again.
+
+The store stays at version 2. A bound passkey adds three optional fields, `device` (the fingerprint), `deviceName` and `approvedBy` (`requestId`, `device`, `deviceName`, `credentialId`, `at`). Older entries have none of them and stay unbound. **Rolling back** to a build from before this feature ignores the fields, so bound passkeys become unbound: they work from any device with a valid certificate until you deploy forward again.
+
+Recovering:
+
+- **A device can't unlock:** add a passkey for it, approved from a device that still unlocks.
+- **No device can unlock** (every passkey is lost, or the only ones left are bound to revoked devices): the host itself skips the check at `http://localhost:4317`. Move `~/.pi/agent/pi-web/faceid-credentials.json` aside. The next device with a valid certificate enrolls the first passkey again, so open the page from your own device right away. No restart is needed, since the store is read on every check.
+
 ---
 
 ## Direct Tailscale binding

@@ -165,10 +165,21 @@ Check: the page loads and unlocks with Face ID.
 ### Laptop
 
 1. AirDrop `~/.pi-web/mtls/devices/<laptop>.p12` over, double-click it and add it to the login keychain, with the password from `<laptop>.p12.pass`, read the same way.
-2. Open `https://<host>:8443` in Safari or Chrome, pick the pi-web certificate, and set up Touch ID when the page asks.
+2. Open `https://<host>:8443` in Safari or Chrome, pick the pi-web certificate, and unlock with Touch ID. If the laptop is the first device, the page sets up the host's passkey. If it's on the phone's Apple ID, it gets the phone's passkey through iCloud Keychain. Otherwise, add its own (below).
 3. Delete the `.p12` copy.
 
 Check: the page loads and unlocks with Touch ID.
+
+### A device that doesn't share the passkey
+
+The host's first passkey lives where the first device saved it, usually iCloud Keychain. A device on another Apple ID, or a browser that doesn't sync, can't use it: unlocking only offers "use a phone" and a QR code. Give that device a passkey of its own:
+
+1. Install its certificate as above (`bun run cli -- device issue <name> --platform <platform>` if it has none yet).
+2. On that device, open the page and tap **Add a passkey for this device** on the lock card. It shows a 6-digit code.
+3. On a device that already unlocks, an unlocked page shows "<name> wants a passkey of its own" with the code. If the code matches, tap **Approve** and do Face ID / Touch ID. Approve only a request you just started yourself.
+4. Back on the new device, Face ID / Touch ID creates its passkey (tap **Create passkey** if it doesn't ask on its own), and the page unlocks.
+
+Check: the new device unlocks by itself from then on, and the menu's **Passkeys** lists its passkey under its name. That passkey only works with this device's certificate. If you revoke the device or issue it a new certificate, add its passkey again.
 
 RUNBOOK.md's [device certificate notes](RUNBOOK.md#device-certificate-install-notes) have more per platform.
 
