@@ -242,6 +242,7 @@ export async function bootPhone() {
 		onSelectHost: switchHost,
 		onOpenMenu: () => launcherSheet.open(),
 		terminals: { list: listTerminals, open: (spec) => void openTerminal(spec) },
+		passkeys: faceIdGuard?.passkeys ?? null,
 	});
 
 	if (kbMenu) kbMenu.addEventListener("click", () => sidebarCtrl.toggleOpen());

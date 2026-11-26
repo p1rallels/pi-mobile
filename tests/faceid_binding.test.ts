@@ -124,7 +124,7 @@ async function service() {
 	const faceId = new FaceIdService(join(await tempHome(), "faceid-credentials.json"));
 	const ask = async (kind: "register" | "authenticate", by: ChallengeBinding): Promise<Asked> => {
 		const asker = { clientId: by.clientId, device: by.device };
-		const { challengeId, options } = await faceId.createChallenge(kind, by.rpId, by.origin, `device:${by.device ?? "none"}`, asker);
+		const { challengeId, options } = await faceId.createChallenge({ kind }, by.rpId, by.origin, `device:${by.device ?? "none"}`, asker);
 		return { challengeId, challenge: options.challenge, by };
 	};
 	const register = async (key: Authenticator, by: ChallengeBinding) => {

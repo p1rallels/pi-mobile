@@ -74,6 +74,122 @@
       cursor: pointer;
     }
 
+    .faceid-code {
+      margin-top: 10px;
+      color: #e6f4f2;
+      font: 600 28px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: .12em;
+    }
+
+    .faceid-secondary {
+      display: block;
+      margin: 10px auto 0;
+      border: 0;
+      background: none;
+      color: #7f969f;
+      font: inherit;
+      font-size: 12px;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+
+    .faceid-secondary.prominent {
+      border: 1px solid #335463;
+      border-radius: 8px;
+      padding: 7px 14px;
+      color: #c4dde0;
+      text-decoration: none;
+    }
+
+    .faceid-secondary[hidden], .faceid-code[hidden] {
+      display: none;
+    }
+
+    /* other devices' requests to add a passkey, on an unlocked page */
+    .faceid-approvals {
+      position: fixed;
+      top: calc(8px + env(safe-area-inset-top, 0px));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 115;
+      width: min(480px, calc(100% - 16px));
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .faceid-approvals[hidden] {
+      display: none;
+    }
+
+    .faceid-approval {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid #335463;
+      border-radius: 10px;
+      background: #121924;
+      padding: 8px 10px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.45);
+    }
+
+    .faceid-approval-text {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .faceid-approval-title { color: #d6ebea; font-size: 13px; font-weight: 600; }
+    .faceid-approval-meta { color: #93a6af; font-size: 12px; margin-top: 2px; }
+    .faceid-approval-note { color: #e0b774; font-size: 12px; margin-top: 4px; }
+
+    .faceid-approval button, .faceid-passkey-remove, .faceid-sheet-close {
+      border: 1px solid #335463;
+      border-radius: 8px;
+      background: #17313f;
+      color: #c4dde0;
+      font: inherit;
+      font-size: 12px;
+      padding: 6px 10px;
+      cursor: pointer;
+    }
+
+    .faceid-approval .faceid-approval-deny, .faceid-sheet-close { background: transparent; }
+    .faceid-approval button:disabled, .faceid-passkey-remove:disabled { opacity: .5; cursor: default; }
+
+    /* the host's passkeys */
+    .faceid-sheet {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 110;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(8, 10, 14, 0.7);
+    }
+
+    .faceid-sheet.open { display: flex; }
+
+    .faceid-sheet-card {
+      width: min(480px, 100%);
+      max-height: 80vh;
+      overflow: auto;
+      border: 1px solid #2a3840;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #121924 0%, #0f141d 100%);
+      padding: 16px;
+      box-shadow: 0 24px 60px rgba(0,0,0,.45);
+    }
+
+    .faceid-sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .faceid-passkeys { display: flex; flex-direction: column; gap: 8px; }
+    .faceid-passkey { display: flex; align-items: center; gap: 8px; border-top: 1px solid #1d2a33; padding-top: 8px; }
+    .faceid-passkey-text { flex: 1; min-width: 0; }
+    .faceid-passkey-title { color: #d6ebea; font-size: 13px; overflow-wrap: anywhere; }
+    .faceid-passkey-meta { color: #93a6af; font-size: 12px; margin-top: 2px; }
+    .faceid-sheet-status { color: #e0b774; font-size: 12px; margin-top: 8px; min-height: 1em; }
+
     /* ── App-level chrome (header bar) ────────────────────── */
     .app-header {
       display: flex;

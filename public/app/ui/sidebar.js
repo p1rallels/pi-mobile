@@ -63,7 +63,7 @@ const folderName = (cwd) => (cwd ? (cwd.split("/").filter(Boolean).at(-1) ?? cwd
  * The phone's menu: hosts, the sessions running here and the host's terminals. New opens the launcher sheet (pick a
  * folder, then a session, a new session or a new terminal).
  * `terminals` lists the host's shells (null: none on this host, or turned off) and opens one; without it there is no
- * terminals section.
+ * terminals section. `passkeys` opens the list of the host's passkeys (null on hosts that ask for no check).
  */
 export function createSidebar({
 	sessionsList,
@@ -81,6 +81,7 @@ export function createSidebar({
 	onSelectHost = () => {},
 	onOpenMenu = () => {},
 	terminals = null,
+	passkeys = null,
 }) {
 	let isOpen = false;
 
@@ -265,6 +266,10 @@ export function createSidebar({
 			renderHosts(hosts);
 			renderSessions(raw);
 			if (terminals && Array.isArray(terminalList)) renderTerminals(terminalList);
+			if (passkeys) {
+				appendSectionLabel("Security");
+				appendRow("Passkeys", "which device each one unlocks from", () => passkeys.open());
+			}
 		} catch (error) {
 			sessionsList.innerHTML = "";
 			const row = document.createElement("div");

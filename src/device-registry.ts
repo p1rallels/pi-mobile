@@ -115,6 +115,21 @@ export function expiringDevices(registry: DeviceRegistry, days = 30, now = new D
 	});
 }
 
+/**
+ * Whether the registry is done with a device for good: revoked, or no longer listed (a new cert for its name replaced
+ * it). An expired one isn't: it stays listed until it's renewed.
+ */
+export function isDeviceGone(registry: DeviceRegistry, rawFingerprint: string): boolean {
+	const { reason } = isDeviceAllowed(registry, rawFingerprint);
+	return reason === "revoked" || reason === "unknown_device";
+}
+
+/** The registry's name for a device, or null when it isn't listed. */
+export function deviceName(registry: DeviceRegistry, rawFingerprint: string): string | null {
+	const fingerprint = normalizeFingerprint(rawFingerprint);
+	return registry.devices.find((entry) => normalizeFingerprint(entry.fingerprintSha256) === fingerprint)?.name ?? null;
+}
+
 export function isDeviceAllowed(registry: DeviceRegistry, rawFingerprint: string | null | undefined, now = new Date()): DeviceAuthResult {
 	const fingerprint = normalizeFingerprint(rawFingerprint);
 	if (!fingerprint) return { allowed: false, reason: "missing_fingerprint", device: null };

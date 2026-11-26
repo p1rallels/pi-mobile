@@ -14,17 +14,66 @@ import {
 	type RegistrationResponseJSON,
 } from "@simplewebauthn/server";
 import { isoBase64URL } from "@simplewebauthn/server/helpers";
+import { bindingMismatch, type ChallengeAsker, type ChallengeBinding } from "./faceid-binding.ts";
+import {
+	approvalRefusal,
+	approvalsFor,
+	denialRefusal,
+	enrollmentRefusal,
+	liveRequests,
+	noPasskeyRequests,
+	openRequest,
+	requesterView,
+	withRequest,
+	type ApprovalView,
+	type PasskeyRequest,
+	type PasskeyRequester,
+	type PasskeyRequests,
+	type RequestDecider,
+	type RequesterView,
+} from "./passkey-requests.ts";
 import { isMissingFileError, readPrivateJsonFile, writePrivateJsonFile } from "./private-state.ts";
 
-export type ChallengeKind = "register" | "authenticate";
+export { bindingMismatch, type ChallengeAsker, type ChallengeBinding } from "./faceid-binding.ts";
 
-interface StoredCredential {
+/**
+ * - register: the RP's first passkey (first use only)
+ * - authenticate: a check that unlocks the page
+ * - approve: a check that approves another device's request to add a passkey, and nothing else
+ * - enroll: the registration an approved request allows, bound to the device that asked
+ */
+export type ChallengeKind = "register" | "authenticate" | "approve" | "enroll";
+
+export type ChallengePurpose =
+	| { kind: "register" }
+	| { kind: "authenticate" }
+	| { kind: "approve"; requestId: string; approverName: string | null }
+	| { kind: "enroll"; requestId: string };
+
+/** Who added a device's passkey: the approving device and the passkey it passed its check with. */
+export interface StoredApproval {
+	requestId: string;
+	device: string;
+	deviceName: string | null;
+	credentialId: string;
+	at: string;
+}
+
+/**
+ * A passkey. One with a device (an mTLS cert fingerprint) was added through an approved request and verifies only for
+ * requests carrying that device's cert; one without (first use, and every passkey from before) verifies from any device.
+ * The store stays at version 2: the binding fields are optional, so older entries read as unbound.
+ */
+export interface StoredCredential {
 	id: string;
 	publicKey: string;
 	counter: number;
 	transports?: AuthenticatorTransportFuture[];
 	createdAt: string;
 	lastUsedAt: string;
+	device?: string;
+	deviceName?: string;
+	approvedBy?: StoredApproval;
 }
 
 interface FaceIdStore {
@@ -32,21 +81,9 @@ interface FaceIdStore {
 	rpCredentials: Record<string, StoredCredential[]>;
 }
 
-/** Who asked for a challenge: the browser (its client id) and, in secure mode, its mTLS device fingerprint (else null). */
-export interface ChallengeAsker {
-	clientId: string;
-	device: string | null;
-}
-
-/** What a challenge is bound to: verify takes it only for the same RP and origin, from the same browser and device. */
-export interface ChallengeBinding extends ChallengeAsker {
-	rpId: string;
-	origin: string;
-}
-
 interface ChallengeRecord extends ChallengeBinding {
 	id: string;
-	kind: ChallengeKind;
+	purpose: ChallengePurpose;
 	expectedChallenge: string;
 	expiresAt: number;
 	/** the requester key that asked for it (see requester-key.ts) */
@@ -58,31 +95,80 @@ interface VerifyOutcome {
 	kind: ChallengeKind;
 }
 
+/** A passkey as the list shows it. */
+export interface PasskeyView {
+	id: string;
+	/** the device it's bound to, by name, or null for any device */
+	deviceName: string | null;
+	bound: boolean;
+	/** bound to the device asking */
+	thisDevice: boolean;
+	approvedBy: string | null;
+	createdAt: string;
+	lastUsedAt: string;
+}
+
 const CHALLENGE_TTL_MS = 90_000;
 const MAX_PENDING_CHALLENGES = 256;
 /** a requester past this drops its own oldest pending challenge, so no one requester fills the shared store */
 export const MAX_PENDING_CHALLENGES_PER_REQUESTER = 8;
 
-const BINDING_FIELDS = ["rpId", "origin", "clientId", "device"] as const satisfies readonly (keyof ChallengeBinding)[];
-
-/** The first field a presented ceremony differs from its challenge in, or null when it's the same RP, origin, browser and device. */
-export function bindingMismatch(issued: ChallengeBinding, presented: ChallengeBinding): keyof ChallengeBinding | null {
-	return BINDING_FIELDS.find((field) => issued[field] !== presented[field]) ?? null;
-}
-
 /**
- * Why a ceremony can't run against an RP that holds this many credentials, or null. Registration is first use only (no path
- * adds a passkey to an enrolled RP), so it's asked when a challenge is issued and again when one is verified.
+ * Why a ceremony can't run against an RP that holds this many credentials, or null. First-use registration is first use
+ * only (a device adds one to an enrolled RP only through an approved request, never this way), so it's asked when a
+ * challenge is issued and again when one is verified.
  */
-export function ceremonyRefusal(kind: ChallengeKind, credentialCount: number): "faceid_not_enrolled" | "faceid_already_enrolled" | null {
+export function ceremonyRefusal(kind: "register" | "authenticate", credentialCount: number): "faceid_not_enrolled" | "faceid_already_enrolled" | null {
 	if (kind === "authenticate") return credentialCount === 0 ? "faceid_not_enrolled" : null;
 	return credentialCount > 0 ? "faceid_already_enrolled" : null;
 }
 
+/** Whether a request from this device may use the passkey: an unbound one from anywhere, a bound one only from its device. */
+export function usableBy(credential: Pick<StoredCredential, "device">, device: string | null): boolean {
+	return credential.device === undefined || credential.device === device;
+}
+
+/** Why a check can't run from this device, or null: the RP needs a passkey, and one this device may use. */
+export function authenticationRefusal(credentials: readonly StoredCredential[], device: string | null): "faceid_not_enrolled" | "faceid_no_passkey_for_device" | null {
+	if (credentials.length === 0) return "faceid_not_enrolled";
+	return credentials.some((cred) => usableBy(cred, device)) ? null : "faceid_no_passkey_for_device";
+}
+
+/**
+ * The passkeys left once those bound to devices gone from the registry (revoked, or replaced by a new cert) are dropped.
+ * Never all of them: an RP left with none would be open to first use again, so then they stay (they verify for no one).
+ */
+export function withoutGoneDevices(credentials: readonly StoredCredential[], isGone: (device: string) => boolean): readonly StoredCredential[] {
+	const kept = credentials.filter((cred) => cred.device === undefined || !isGone(cred.device));
+	return kept.length > 0 ? kept : credentials;
+}
+
+/** Why the passkey can't be removed, or null: it must be there, and not the RP's last. */
+export function removalRefusal(credentials: readonly StoredCredential[], id: string): "passkey_not_found" | "last_passkey" | null {
+	if (!credentials.some((cred) => cred.id === id)) return "passkey_not_found";
+	return credentials.length <= 1 ? "last_passkey" : null;
+}
+
+export function passkeyView(credential: StoredCredential, device: string | null): PasskeyView {
+	const bound = credential.device !== undefined;
+	return {
+		id: credential.id,
+		deviceName: bound ? (credential.deviceName ?? credential.device!.slice(0, 16)) : null,
+		bound,
+		thisDevice: bound && credential.device === device,
+		approvedBy: credential.approvedBy ? (credential.approvedBy.deviceName ?? credential.approvedBy.device.slice(0, 16)) : null,
+		createdAt: credential.createdAt,
+		lastUsedAt: credential.lastUsedAt,
+	};
+}
+
+const credentialDescriptor = (cred: StoredCredential) => ({ id: cred.id, transports: cred.transports });
+
 export class FaceIdService {
 	private storePath: string;
 	private challenges = new Map<string, ChallengeRecord>();
-	/** the last verify in line: each one reads, checks and writes the store after the one before it is done */
+	private requests: PasskeyRequests = noPasskeyRequests();
+	/** the last store change in line: each one reads, checks and writes the store after the one before it is done */
 	private verifying: Promise<unknown> = Promise.resolve();
 
 	constructor(storePath = join(homedir(), ".pi", "agent", "pi-web", "faceid-credentials.json")) {
@@ -112,6 +198,13 @@ export class FaceIdService {
 		await writePrivateJsonFile(this.storePath, store);
 	}
 
+	/** Runs a read-check-write of the store after the one before it is done. */
+	private serialize<T>(run: () => Promise<T>): Promise<T> {
+		const outcome = this.verifying.then(run);
+		this.verifying = outcome.catch(() => undefined);
+		return outcome;
+	}
+
 	private pruneChallenges(now = Date.now()): void {
 		for (const [id, challenge] of this.challenges.entries()) {
 			if (challenge.expiresAt <= now) {
@@ -135,6 +228,11 @@ export class FaceIdService {
 		return Array.isArray(credentials) ? credentials : [];
 	}
 
+	private request(id: string, now = Date.now()): PasskeyRequest | undefined {
+		this.requests = liveRequests(this.requests, now);
+		return this.requests.byId.get(id);
+	}
+
 	async status(rpId: string): Promise<{ enrolled: boolean; credentialCount: number }> {
 		const credentials = await this.listCredentialsForRp(rpId);
 		return {
@@ -143,8 +241,26 @@ export class FaceIdService {
 		};
 	}
 
+	/** How many of the RP's passkeys a request from this device may use. */
+	async usableCount(rpId: string, device: string | null): Promise<number> {
+		return (await this.listCredentialsForRp(rpId)).filter((cred) => usableBy(cred, device)).length;
+	}
+
+	private purposeRefusal(purpose: ChallengePurpose, credentials: readonly StoredCredential[], binding: ChallengeBinding): string | null {
+		switch (purpose.kind) {
+			case "register":
+				return ceremonyRefusal("register", credentials.length);
+			case "authenticate":
+				return authenticationRefusal(credentials, binding.device);
+			case "approve":
+				return authenticationRefusal(credentials, binding.device) ?? approvalRefusal(this.request(purpose.requestId), binding, Date.now());
+			case "enroll":
+				return enrollmentRefusal(this.request(purpose.requestId), binding, Date.now());
+		}
+	}
+
 	async createChallenge(
-		kind: ChallengeKind,
+		purpose: ChallengePurpose,
 		rpId: string,
 		origin: string,
 		requester: string,
@@ -159,14 +275,15 @@ export class FaceIdService {
 			throw new Error("too_many_pending_faceid_challenges");
 		}
 		const credentials = await this.listCredentialsForRp(rpId);
-		const refusal = ceremonyRefusal(kind, credentials.length);
+		const binding: ChallengeBinding = { rpId, origin, clientId: asker.clientId, device: asker.device };
+		const refusal = this.purposeRefusal(purpose, credentials, binding);
 		if (refusal) throw new Error(refusal);
-		const { clientId, device } = asker;
 
 		const challengeId = isoBase64URL.fromBuffer(randomBytes(24));
 		const expiresAt = Date.now() + CHALLENGE_TTL_MS;
+		const { kind } = purpose;
 
-		if (kind === "register") {
+		if (kind === "register" || kind === "enroll") {
 			const options = await generateRegistrationOptions({
 				rpName: "pi-web",
 				rpID: rpId,
@@ -178,13 +295,10 @@ export class FaceIdService {
 					userVerification: "required",
 					residentKey: "preferred",
 				},
-				excludeCredentials: credentials.map((cred) => ({
-					id: cred.id,
-					transports: cred.transports,
-				})),
+				excludeCredentials: credentials.map(credentialDescriptor),
 			});
 
-			this.remember({ id: challengeId, kind, rpId, origin, clientId, device, expectedChallenge: options.challenge, expiresAt, requester });
+			this.remember({ id: challengeId, purpose, ...binding, expectedChallenge: options.challenge, expiresAt, requester });
 			return { challengeId, kind, options };
 		}
 
@@ -192,14 +306,17 @@ export class FaceIdService {
 			rpID: rpId,
 			timeout: 45_000,
 			userVerification: "required",
-			allowCredentials: credentials.map((cred) => ({
-				id: cred.id,
-				transports: cred.transports,
-			})),
+			allowCredentials: credentials.filter((cred) => usableBy(cred, binding.device)).map(credentialDescriptor),
 		});
 
-		this.remember({ id: challengeId, kind, rpId, origin, clientId, device, expectedChallenge: options.challenge, expiresAt, requester });
+		this.remember({ id: challengeId, purpose, ...binding, expectedChallenge: options.challenge, expiresAt, requester });
 		return { challengeId, kind, options };
+	}
+
+	/** What a pending challenge is for, without taking it; null when there's none by that id. */
+	challengeKind(challengeId: string): ChallengeKind | null {
+		this.pruneChallenges();
+		return this.challenges.get(challengeId)?.purpose.kind ?? null;
 	}
 
 	private resolveChallenge(challengeId: string): ChallengeRecord {
@@ -216,16 +333,29 @@ export class FaceIdService {
 	async verify(challengeId: string, credentialPayload: unknown, presented: ChallengeBinding): Promise<VerifyOutcome> {
 		const challenge = this.resolveChallenge(challengeId);
 		if (bindingMismatch(challenge, presented)) throw new Error("challenge_mismatch");
-		const run = () =>
-			challenge.kind === "register"
-				? this.verifyRegistration(challenge, credentialPayload)
-				: this.verifyAuthentication(challenge, credentialPayload);
-		const outcome = this.verifying.then(run);
-		this.verifying = outcome.catch(() => undefined);
-		return outcome;
+		return this.serialize(async (): Promise<VerifyOutcome> => {
+			const { purpose } = challenge;
+			switch (purpose.kind) {
+				case "register":
+				case "enroll":
+					await this.verifyRegistration(challenge, purpose, credentialPayload);
+					break;
+				case "authenticate":
+					await this.verifyAuthentication(challenge, credentialPayload);
+					break;
+				case "approve":
+					this.approve(purpose, challenge, await this.verifyAuthentication(challenge, credentialPayload));
+					break;
+			}
+			return { ok: true, kind: purpose.kind };
+		});
 	}
 
-	private async verifyRegistration(challenge: ChallengeRecord, credentialPayload: unknown): Promise<VerifyOutcome> {
+	private async verifyRegistration(
+		challenge: ChallengeRecord,
+		purpose: Extract<ChallengePurpose, { kind: "register" | "enroll" }>,
+		credentialPayload: unknown,
+	): Promise<void> {
 		const response = credentialPayload as RegistrationResponseJSON;
 
 		const verification = await verifyRegistrationResponse({
@@ -242,31 +372,76 @@ export class FaceIdService {
 		}
 
 		const credential = verification.registrationInfo.credential;
+		const id = isoBase64URL.trimPadding(credential.id);
 		const store = await this.readStore();
 		const existing = Array.isArray(store.rpCredentials[challenge.rpId]) ? store.rpCredentials[challenge.rpId]! : [];
-		const refusal = ceremonyRefusal("register", existing.length);
-		if (refusal) throw new Error(refusal);
-		if (existing.some((entry) => entry.id === credential.id)) {
+		if (purpose.kind === "register") {
+			const refusal = ceremonyRefusal("register", existing.length);
+			if (refusal) throw new Error(refusal);
+		}
+		if (existing.some((entry) => entry.id === id)) {
 			throw new Error("credential_already_registered");
 		}
 
 		const now = new Date().toISOString();
 		const next: StoredCredential = {
-			id: isoBase64URL.trimPadding(credential.id),
+			id,
 			publicKey: isoBase64URL.fromBuffer(credential.publicKey),
 			counter: credential.counter,
 			transports: credential.transports,
 			createdAt: now,
 			lastUsedAt: now,
 		};
-
-		store.rpCredentials[challenge.rpId] = [...existing, next];
-		await this.writeStore(store);
-
-		return { ok: true, kind: "register" };
+		// the request is taken before the write, so two registrations on it can't both land; a failed write gives it back
+		const claimed = purpose.kind === "enroll" ? this.claimEnrollment(purpose.requestId, challenge) : null;
+		store.rpCredentials[challenge.rpId] = [...existing, claimed ? { ...next, ...claimed.binding } : next];
+		try {
+			await this.writeStore(store);
+		} catch (error) {
+			if (claimed) this.requests = withRequest(this.requests, claimed.request);
+			throw error;
+		}
 	}
 
-	private async verifyAuthentication(challenge: ChallengeRecord, credentialPayload: unknown): Promise<VerifyOutcome> {
+	/** Marks an approved request used and returns what its passkey is bound to, or throws why it can't be. */
+	private claimEnrollment(requestId: string, challenge: ChallengeRecord): { request: PasskeyRequest; binding: Partial<StoredCredential> } {
+		const now = Date.now();
+		const request = this.request(requestId, now);
+		const refusal = enrollmentRefusal(request, challenge, now);
+		if (refusal || !request?.approvedBy) throw new Error(refusal ?? "passkey_request_pending");
+		this.requests = withRequest(this.requests, { ...request, state: "used" });
+		const { approvedBy } = request;
+		return {
+			request,
+			binding: {
+				device: request.device,
+				deviceName: request.deviceName,
+				approvedBy: {
+					requestId,
+					device: approvedBy.device,
+					deviceName: approvedBy.deviceName,
+					credentialId: approvedBy.credentialId,
+					at: new Date(approvedBy.at).toISOString(),
+				},
+			},
+		};
+	}
+
+	/** Approves the request the check named, if it's still pending: it may have been denied, replaced or run out meanwhile. */
+	private approve(purpose: Extract<ChallengePurpose, { kind: "approve" }>, challenge: ChallengeRecord, credentialId: string): void {
+		const now = Date.now();
+		const request = this.request(purpose.requestId, now);
+		const refusal = approvalRefusal(request, challenge, now);
+		if (refusal || !request || challenge.device === null) throw new Error(refusal ?? "passkey_request_needs_device");
+		this.requests = withRequest(this.requests, {
+			...request,
+			state: "approved",
+			approvedBy: { device: challenge.device, deviceName: purpose.approverName, credentialId, at: now },
+		});
+	}
+
+	/** Verifies a check and returns the id of the passkey it passed with. */
+	private async verifyAuthentication(challenge: ChallengeRecord, credentialPayload: unknown): Promise<string> {
 		const response = credentialPayload as AuthenticationResponseJSON;
 		const responseId = typeof response?.id === "string" ? isoBase64URL.trimPadding(response.id) : null;
 		if (!responseId) throw new Error("invalid_credential_id");
@@ -277,6 +452,7 @@ export class FaceIdService {
 		if (idx < 0) throw new Error("credential_not_registered");
 
 		const entry = credentials[idx]!;
+		if (!usableBy(entry, challenge.device)) throw new Error("credential_bound_to_another_device");
 		const verification = await verifyAuthenticationResponse({
 			response,
 			expectedChallenge: challenge.expectedChallenge,
@@ -304,6 +480,72 @@ export class FaceIdService {
 		store.rpCredentials[challenge.rpId] = credentials;
 		await this.writeStore(store);
 
-		return { ok: true, kind: "authenticate" };
+		return entry.id;
+	}
+
+	/** A device asks to add a passkey of its own; it replaces any request it had. The RP must have a passkey already. */
+	async openPasskeyRequest(requester: PasskeyRequester): Promise<PasskeyRequest> {
+		const refusal = ceremonyRefusal("authenticate", (await this.listCredentialsForRp(requester.rpId)).length);
+		if (refusal) throw new Error(refusal);
+		const opened = openRequest(this.requests, requester, Date.now());
+		if ("refusal" in opened) throw new Error(opened.refusal);
+		this.requests = opened.requests;
+		return opened.request;
+	}
+
+	/** The request as the browser and device that opened it see it, or null for anyone else. */
+	passkeyRequestFor(requestId: string, asker: Omit<ChallengeBinding, "origin">): RequesterView | null {
+		const now = Date.now();
+		return requesterView(this.request(requestId, now), asker, now);
+	}
+
+	/** Other devices' pending requests on this RP, for a page that can approve them. */
+	pendingApprovals(approver: RequestDecider): ApprovalView[] {
+		const now = Date.now();
+		this.requests = liveRequests(this.requests, now);
+		return approvalsFor(this.requests, approver, now);
+	}
+
+	denyPasskeyRequest(requestId: string, denier: RequestDecider): void {
+		const now = Date.now();
+		const request = this.request(requestId, now);
+		const refusal = denialRefusal(request, denier, now);
+		if (refusal || !request) throw new Error(refusal ?? "passkey_request_not_found");
+		this.requests = withRequest(this.requests, { ...request, state: "denied" });
+	}
+
+	/** Drops passkeys bound to devices that are gone, on every RP, and returns this RP's. */
+	private async prunedStore(isGone: (device: string) => boolean): Promise<FaceIdStore> {
+		const store = await this.readStore();
+		let changed = false;
+		for (const [rpId, credentials] of Object.entries(store.rpCredentials)) {
+			if (!Array.isArray(credentials)) continue;
+			const kept = withoutGoneDevices(credentials, isGone);
+			if (kept.length === credentials.length) continue;
+			store.rpCredentials[rpId] = [...kept];
+			changed = true;
+		}
+		if (changed) await this.writeStore(store);
+		return store;
+	}
+
+	/** The RP's passkeys, after dropping the ones whose device is gone from the registry. */
+	listPasskeys(rpId: string, device: string | null, isGone: (device: string) => boolean): Promise<PasskeyView[]> {
+		return this.serialize(async () => {
+			const store = await this.prunedStore(isGone);
+			return (store.rpCredentials[rpId] ?? []).map((cred) => passkeyView(cred, device));
+		});
+	}
+
+	/** Removes one of the RP's passkeys; never its last. */
+	removePasskey(rpId: string, credentialId: string, isGone: (device: string) => boolean): Promise<void> {
+		return this.serialize(async () => {
+			const store = await this.prunedStore(isGone);
+			const credentials = store.rpCredentials[rpId] ?? [];
+			const refusal = removalRefusal(credentials, credentialId);
+			if (refusal) throw new Error(refusal);
+			store.rpCredentials[rpId] = credentials.filter((cred) => cred.id !== credentialId);
+			await this.writeStore(store);
+		});
 	}
 }

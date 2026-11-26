@@ -155,7 +155,7 @@ describe("pending face id challenges per requester", () => {
 	test("a requester past its cap drops its own oldest challenge and leaves everyone else's", async () => {
 		const faceId = new FaceIdService(join(await tempHome(), "faceid.json"));
 		const asker = { clientId: "browser", device: null };
-		const create = (requester: string) => faceId.createChallenge("register", "pi.example.test", "https://pi.example.test", requester, asker);
+		const create = (requester: string) => faceId.createChallenge({ kind: "register" }, "pi.example.test", "https://pi.example.test", requester, asker);
 
 		const other = await create("device:other");
 		const mine: string[] = [];

@@ -1185,6 +1185,16 @@ export async function bootCanvas() {
 	}
 	const faceIdGuard = isLoopbackBrowserHost(window.location.hostname) ? null : installFaceIdGuard({ api });
 	if (faceIdGuard) terminalLock = faceIdGuard.terminals;
+	if (faceIdGuard) {
+		const passkeysButton = h("button", "cv-hud-btn cv-hud-passkeys");
+		passkeysButton.type = "button";
+		passkeysButton.title = "Passkeys";
+		passkeysButton.setAttribute("aria-label", "Passkeys");
+		passkeysButton.innerHTML =
+			'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 21 2M16 7l3 3M19 4l2 2"/></svg>';
+		passkeysButton.addEventListener("click", () => faceIdGuard.passkeys.open());
+		canvas.hud.slot.append(passkeysButton);
+	}
 	if (faceIdGuard) await faceIdGuard.start();
 	hosts = await loadHostList(api, activeHost);
 	renderHostButton();

@@ -4,12 +4,14 @@ import { join, resolve, sep } from "node:path";
 import { VERSION as PI_VERSION, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { CANVAS_LAYOUT_BODY_LIMIT, createCanvasLayoutStore } from "./canvas-layout.ts";
 import { verifyClientCertificateRequest } from "./device-auth.ts";
+import { deviceName, isDeviceGone, loadDeviceRegistry } from "./device-registry.ts";
 import { requesterKey } from "./requester-key.ts";
 import { isTypedPath, listDirectories } from "./directories.ts";
 import { parseExtensionUiResponse } from "./extension-ui.ts";
 import { dropInheritedSessionIdentity } from "./inherited-session.ts";
-import { FaceIdService } from "./faceid.ts";
+import { FaceIdService, type ChallengePurpose, type ChallengeKind } from "./faceid.ts";
 import { openFaceIdLogouts } from "./faceid-logout.ts";
+import { browserSummary } from "./passkey-requests.ts";
 import { watchMsgMail } from "./msg-mail.ts";
 import { msgStoreRoot } from "./msg-store.ts";
 import {
@@ -649,6 +651,8 @@ function isFaceIdExemptPath(pathname: string): boolean {
 		pathname === "/api/faceid/challenge" ||
 		pathname === "/api/faceid/verify" ||
 		pathname === "/api/faceid/logout" ||
+		// a device without a passkey it can use asks for one (and waits for the answer) before it can unlock
+		pathname === "/api/faceid/enrollment" ||
 		// locking only ever takes access away, so a page whose check ran out can still lock
 		pathname === TERMINAL_LOCK_PATH
 	);
@@ -671,7 +675,7 @@ function parseTerminalRoute(pathname: string): { id: string | null; action: stri
 /** How recent the Face ID check must be for a route, or null when any live Face ID session will do. */
 function faceIdFreshnessFor(method: string, pathname: string): number | null {
 	if (method !== "POST") return null;
-	if (pathname === "/api/repos" || pathname === "/api/sessions") return FACEID_FRESH_TTL_MS;
+	if (pathname === "/api/repos" || pathname === "/api/sessions" || pathname === "/api/faceid/passkeys/remove") return FACEID_FRESH_TTL_MS;
 	const sessionRoute = parseSessionRoute(pathname);
 	if (!sessionRoute) return null;
 	if (sessionRoute.action === "release") return FACEID_FRESH_TTL_MS;
@@ -750,6 +754,59 @@ function canRegisterFaceId(req: Request, url: URL, credentialCount: number): boo
 	if (credentialCount !== 0) return false;
 	// a loopback RP gets its first passkey from this host only: through the proxy it would be one more RP a device could claim
 	return isLoopbackHost(url.hostname) ? isLocalRequest(req, url) : secureMode;
+}
+
+/**
+ * The device that may ask here for a passkey of its own, approved by a device that has one: in secure mode, its cert's.
+ * Null without a cert (nothing to bind the passkey to) and on a loopback host, which skips the check anyway.
+ */
+function enrollingDevice(req: Request, url: URL): string | null {
+	if (isLoopbackHost(url.hostname)) return null;
+	return requestDevices.get(req) ?? null;
+}
+
+async function registryName(device: string): Promise<string> {
+	return deviceName(await loadDeviceRegistry(deviceRegistryPath), device) ?? device.slice(0, 16);
+}
+
+/** Which bound passkeys' devices the registry is done with (revoked or replaced); outside secure mode, none. */
+async function goneDevices(): Promise<(device: string) => boolean> {
+	if (!secureMode) return () => false;
+	const registry = await loadDeviceRegistry(deviceRegistryPath);
+	return (device) => isDeviceGone(registry, device);
+}
+
+/** The checks that leave the browser with a Face ID session: an unlock, and the registration an approved request allows. */
+const grantsSession = (kind: ChallengeKind): boolean => kind === "authenticate" || kind === "enroll";
+
+/** What a challenge body asks for, or null; approve's approver name is filled in by the route. */
+function parseChallengePurpose(raw: Record<string, unknown>): ChallengePurpose | null {
+	const requestId = typeof raw.requestId === "string" && raw.requestId.length > 0 && raw.requestId.length <= 64 ? raw.requestId : null;
+	switch (raw.kind) {
+		case "register":
+		case "authenticate":
+			return { kind: raw.kind };
+		case "approve":
+			return requestId ? { kind: "approve", requestId, approverName: null } : null;
+		case "enroll":
+			return requestId ? { kind: "enroll", requestId } : null;
+		default:
+			return null;
+	}
+}
+
+const PASSKEY_REQUEST_ERRORS: Record<string, number> = {
+	passkey_request_not_found: 404,
+	too_many_passkey_requests: 429,
+	too_many_open_passkey_requests: 429,
+	passkey_not_found: 404,
+	last_passkey: 409,
+};
+
+/** A refusal from the passkey request or passkey list paths, with its status. */
+function passkeyErrorResponse(error: unknown): Response {
+	const message = error instanceof Error ? error.message : String(error);
+	return errorResponse(message, PASSKEY_REQUEST_ERRORS[message] ?? 400);
 }
 
 function ensureTrustedRequest(req: Request, url: URL, requestProtocol: string): Response | null {
@@ -985,6 +1042,8 @@ const sessionCreateLimiter = createRateLimiter(60_000, 12);
 const commandLimiter = createRateLimiter(60_000, 90);
 const faceIdChallengeLimiter = createRateLimiter(60_000, 12);
 const faceIdVerifyLimiter = createRateLimiter(60_000, 12);
+/** opening and denying passkey requests, and removing passkeys */
+const passkeyChangeLimiter = createRateLimiter(60_000, 12);
 const terminalCreateLimiter = createRateLimiter(60_000, 12);
 
 dropInheritedSessionIdentity(process.env);
@@ -1150,6 +1209,76 @@ async function handleTerminalRoute(
 			if (busy) return json({ error: `${busy} is running in this terminal`, busy }, 409);
 		}
 		return terminals.close(id, "closed") ? ok() : errorResponse("Terminal not running", 404);
+	}
+	return plainText("Not found", 404);
+}
+
+/**
+ * A device's own passkey, approved by a device that has one:
+ * - /api/faceid/enrollment: POST opens this device's request, GET ?id= reads it (that browser and device only); both
+ *   before unlock, so they're Face ID exempt, but they need the cert
+ * - /api/faceid/approvals: GET lists other devices' pending requests, POST …/deny turns one down; both need the session
+ *   (approving is a challenge of kind approve, a check of its own)
+ * - /api/faceid/passkeys: GET lists the host's passkeys, POST …/remove drops one (fresh check; never the last)
+ */
+async function handlePasskeyRoute(req: Request, url: URL, requesterId: string): Promise<Response | null> {
+	const path = url.pathname;
+	if (path !== "/api/faceid/enrollment" && path !== "/api/faceid/approvals" && path !== "/api/faceid/approvals/deny" && !path.startsWith("/api/faceid/passkeys")) {
+		return null;
+	}
+	const client = resolveClientCookie(req);
+	if (!client) return errorResponse("Missing browser session. Reload the page.", 401);
+	const device = requestDevices.get(req) ?? null;
+	const rpId = url.hostname;
+	try {
+		if (req.method === "POST" && path === "/api/faceid/enrollment") {
+			const limited = passkeyChangeLimiter.check(`passkey-change:${requesterId}`);
+			if (limited) return rateLimitResponse(limited);
+			const origin = resolveRequestOrigin(req);
+			if (!origin || !allowedOriginsSet.has(origin)) return errorResponse("A passkey request requires a trusted browser origin.", 400);
+			const enrolling = enrollingDevice(req, url);
+			if (!enrolling) {
+				return errorResponse("A passkey for this device needs secure mode and this device's certificate: there's no device to bind it to.", 403);
+			}
+			const request = await faceId.openPasskeyRequest({
+				rpId,
+				origin,
+				clientId: client.clientId,
+				device: enrolling,
+				deviceName: await registryName(enrolling),
+				browser: browserSummary(req.headers.get("user-agent")),
+			});
+			const body = { requestId: request.id, code: request.code, deviceName: request.deviceName, expiresInSeconds: Math.ceil((request.expiresAt - Date.now()) / 1000) };
+			return json(body, 200);
+		}
+		if (req.method === "GET" && path === "/api/faceid/enrollment") {
+			const view = faceId.passkeyRequestFor(url.searchParams.get("id") ?? "", { rpId, clientId: client.clientId, device });
+			return view ? json(view, 200) : errorResponse("passkey_request_not_found", 404);
+		}
+		if (req.method === "GET" && path === "/api/faceid/approvals") {
+			return json({ requests: faceId.pendingApprovals({ rpId, device }) }, 200);
+		}
+		if (req.method === "POST" && path === "/api/faceid/approvals/deny") {
+			const limited = passkeyChangeLimiter.check(`passkey-change:${requesterId}`);
+			if (limited) return rateLimitResponse(limited);
+			const raw = await requireJsonBody(req);
+			if (typeof raw.requestId !== "string") return errorResponse("Missing requestId", 400);
+			faceId.denyPasskeyRequest(raw.requestId, { rpId, device });
+			return ok();
+		}
+		if (req.method === "GET" && path === "/api/faceid/passkeys") {
+			return json({ passkeys: await faceId.listPasskeys(rpId, device, await goneDevices()) }, 200);
+		}
+		if (req.method === "POST" && path === "/api/faceid/passkeys/remove") {
+			const limited = passkeyChangeLimiter.check(`passkey-change:${requesterId}`);
+			if (limited) return rateLimitResponse(limited);
+			const raw = await requireJsonBody(req);
+			if (typeof raw.id !== "string") return errorResponse("Missing passkey id", 400);
+			await faceId.removePasskey(rpId, raw.id, await goneDevices());
+			return ok();
+		}
+	} catch (error) {
+		return passkeyErrorResponse(error);
 	}
 	return plainText("Not found", 404);
 }
@@ -1348,9 +1477,13 @@ async function handleFetch(req: Request, server: Bun.Server<TerminalSocketData>)
 			try {
 				const status = await faceId.status(url.hostname);
 				const check = resolveBrowserFaceIdCheck(req, url, resolveClientCookie(req));
+				const device = requestDevices.get(req) ?? null;
 				const body = {
 					...status,
 					canRegister: canRegisterFaceId(req, url, status.credentialCount),
+					// this device can ask for a passkey of its own, and approve other devices' asks
+					deviceEnrollment: status.enrolled && enrollingDevice(req, url) !== null,
+					usableCount: await faceId.usableCount(url.hostname, device),
 					freshForSeconds: Math.floor(FACEID_FRESH_TTL_MS / 1000),
 					commandFreshForSeconds: Math.floor(FACEID_COMMAND_TTL_MS / 1000),
 					sessionForSeconds: Math.floor(FACEID_TTL_MS / 1000),
@@ -1385,16 +1518,22 @@ async function handleFetch(req: Request, server: Bun.Server<TerminalSocketData>)
 			try {
 				const client = resolveClientCookie(req);
 				if (!client) return errorResponse("Missing browser session. Reload the page.", 401);
-				const raw = (await requireJsonBody(req)) as { kind?: unknown };
-				const kind = raw?.kind;
-				if (kind !== "register" && kind !== "authenticate") {
+				const parsed = parseChallengePurpose(await requireJsonBody(req));
+				if (!parsed) {
 					return errorResponse("Invalid faceid challenge kind", 400);
 				}
 				const requestOrigin = resolveRequestOrigin(req);
 				if (!requestOrigin || !allowedOriginsSet.has(requestOrigin)) {
 					return errorResponse("Face ID challenge requires a trusted browser origin.", 400);
 				}
-				if (kind === "register") {
+				const device = requestDevices.get(req) ?? null;
+				let purpose: ChallengePurpose = parsed;
+				if (parsed.kind === "approve") {
+					// approving takes a page that's unlocked and a check of its own, made now for this request
+					if (!resolveBrowserFaceIdCheck(req, url, client)) return errorResponse("Face ID verification required.", 401);
+					purpose = { ...parsed, approverName: device ? await registryName(device) : null };
+				}
+				if (parsed.kind === "register") {
 					const status = await faceId.status(url.hostname);
 					if (!canRegisterFaceId(req, url, status.credentialCount)) {
 						return errorResponse(
@@ -1403,10 +1542,7 @@ async function handleFetch(req: Request, server: Bun.Server<TerminalSocketData>)
 						);
 					}
 				}
-				const result = await faceId.createChallenge(kind, url.hostname, requestOrigin, requesterId, {
-					clientId: client.clientId,
-					device: requestDevices.get(req) ?? null,
-				});
+				const result = await faceId.createChallenge(purpose, url.hostname, requestOrigin, requesterId, { clientId: client.clientId, device });
 				return json(result, 200);
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error);
@@ -1426,6 +1562,9 @@ async function handleFetch(req: Request, server: Bun.Server<TerminalSocketData>)
 				}
 				const requestOrigin = resolveRequestOrigin(req);
 				if (!requestOrigin) return errorResponse("Face ID verification requires a trusted browser origin.", 400);
+				if (faceId.challengeKind(raw.challengeId) === "approve" && !resolveBrowserFaceIdCheck(req, url, client)) {
+					return errorResponse("Face ID verification required.", 401);
+				}
 				// the challenge only verifies for the host, origin, browser and device it was issued to, so the cookie below is theirs
 				const result = await faceId.verify(raw.challengeId, raw.credential, {
 					rpId: url.hostname,
@@ -1433,7 +1572,7 @@ async function handleFetch(req: Request, server: Bun.Server<TerminalSocketData>)
 					clientId: client.clientId,
 					device: requestDevices.get(req) ?? null,
 				});
-				if (result.kind !== "authenticate") {
+				if (!grantsSession(result.kind)) {
 					return json(result, 200);
 				}
 				// a check on this host keeps its terminals open for another fresh window, and this browser's sockets on them
@@ -1446,6 +1585,9 @@ async function handleFetch(req: Request, server: Bun.Server<TerminalSocketData>)
 				return errorResponse(message, 400);
 			}
 		}
+
+		const passkeyResponse = await handlePasskeyRoute(req, url, requesterId);
+		if (passkeyResponse) return passkeyResponse;
 
 		if (req.method === "POST" && url.pathname === "/api/sessions") {
 			const limited = sessionCreateLimiter.check(`sessions:${requesterId}`);
