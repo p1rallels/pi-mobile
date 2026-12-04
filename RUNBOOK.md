@@ -231,15 +231,18 @@ Credentials are stored in `~/.pi/agent/pi-web/faceid-credentials.json`.
 
 ### A passkey per device
 
-After first use, a device that can't use the host's passkey (another Apple ID, or a browser that doesn't sync) adds one of its own with an approval from a device that can. It only works in secure mode with the device's certificate: there has to be a device to bind the passkey to.
+After first use, a device that can't use the host's passkey (another Apple ID, or a browser that doesn't sync) adds one of its own with an approval from a device that can. A device that already unlocks adds another the same way (one in 1Password next to its Touch ID one, say). It only works in secure mode with the device's certificate: there has to be a device to bind the passkey to.
 
-1. The new device's lock card offers **Add a passkey for this device** (more prominent after a failed unlock). It opens a request (`POST /api/faceid/enrollment`) and shows its 6-digit code, then polls it (`GET /api/faceid/enrollment?id=`). Only that browser on that device can read it.
+1. The lock card offers **Add a passkey for this device** (more prominent after a failed unlock), and so does **Menu → Passkeys** on an unlocked page, wherever the host takes requests from the device. It opens a request (`POST /api/faceid/enrollment`) and shows its 6-digit code, then polls it (`GET /api/faceid/enrollment?id=`). Only that browser on that device can read it.
 2. Every unlocked page on another device polls `GET /api/faceid/approvals` every 4 seconds while it's in sight, and shows the request in a banner: the device's registry name, its browser and the code. **Approve** runs a Face ID check of its own, made for that request (`/api/faceid/challenge` with `kind: approve`), and an unlocked page alone can't approve. **Deny** needs only the session.
-3. Once approved, the new device registers its passkey (`kind: enroll`): by itself when the page has focus, otherwise on **Create passkey**. That registration unlocks it like a normal check does, so it takes one prompt, not two.
+3. Once approved, the new device registers its passkey (`kind: enroll`): by itself when the page has focus, otherwise on **Create passkey**. The browser picks where to save it: 1Password's extension offers itself when it's on, otherwise the browser's own sheet. That registration counts as a check and unlocks a locked page, so it takes one prompt, not two.
 
 The rules:
 
 - A request lasts 5 minutes and is single-use. Each device has one at a time (a new one replaces the old), and opens at most 5 an hour. At most 32 are open across all devices. They live in memory, so a restart drops them.
+- The page has one request, which the lock card and the Passkeys sheet both show. If the page locks while it's open, the card takes it over. While it's open no other check runs: prompts say to finish adding the passkey first.
+- **Cancel**, or closing the Passkeys sheet, stops the wait. The host has no cancel, so the request stays in the approver's banner until it runs out or the next one replaces it. Closing the sheet during registration can't stop the browser's sheet: a passkey registered anyway counts, and one that fails ends the request.
+- A device may hold several passkeys of its own: registering adds one and keeps the rest.
 - A device never approves its own request, and approving needs a passkey the approver may use. An approval gives the approver no new session.
 - The passkey it adds is bound to the requesting device's certificate fingerprint. It verifies only from that device, and an unlock challenge lists only the unbound passkeys and the asking device's own. A device left with none it may use gets `faceid_no_passkey_for_device`, and its card offers to add one.
 - First use doesn't change: the RP's first passkey still takes `canRegisterFaceId`, and an approved enrollment is a separate path, never a first use per device.
