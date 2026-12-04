@@ -1,4 +1,13 @@
-import { createApprovalBanner, createPasskeyList, passkeyMessage, spacedCode } from "./passkeys.js";
+import {
+	createApprovalBanner,
+	createPasskeyList,
+	createPasskeyRequest,
+	isRequestOpen,
+	passkeyMessage,
+	REQUEST_BUTTONS,
+	requestView,
+	spacedCode,
+} from "./passkeys.js";
 
 let simpleWebAuthnPromise = null;
 
@@ -74,6 +83,7 @@ function prefersTouch() {
 }
 
 const UNLOCK_TEXT = "Unlock to continue.";
+const REQUEST_PENDING_TEXT = "Finish adding this device's passkey first.";
 /** How often a page that asked to add its passkey checks whether it was approved. */
 const ENROLLMENT_POLL_MS = 2_000;
 /** A dialog of ours (closing a shell that runs vim) takes focus from the page; its blur can land just after it closes. */
@@ -136,15 +146,20 @@ export const noTerminalLock = Object.freeze({
  * - A locked page swallows keys, so nothing underneath (esc aborts a run) acts while it's locked.
  * - After a failed or cancelled prompt it waits for "Try again" instead of prompting on every return.
  * - Touch devices cover the page while they're away, so the app switcher shows the card, not the session. Not while
- *   a prompt is up: nothing would lift the cover when it's cancelled after the page is back.
+ *   a prompt is up: nothing would lift the cover when it's cancelled after the page is back. Nor while one of our own
+ *   sheets is (approving a request, registering this device's passkey): its blur isn't going away. Coming back
+ *   uncovers the page while its check is good, with or without a request open.
  * - Terminals have a lock of their own (`terminals`, see TerminalLock). The page and its terminals share one prompt,
  *   and one check is good for both.
- * - A device without a passkey it can use (another Apple ID, no sync) adds its own, where the host takes requests
- *   (secure mode, a device cert): "Add a passkey for this device" on the card (more prominent after a failed unlock)
- *   asks the host, shows the request's code and waits; once a device approves it, the page registers the passkey,
- *   by itself when it has focus, else on "Create passkey", and that unlocks it. An unlocked page shows other
- *   devices' requests in a banner, where Approve runs a check of its own for that request. `passkeys.open()` lists
- *   the host's passkeys, where one can be removed after a fresh check.
+ * - A device adds a passkey of its own where the host takes requests (secure mode, a device cert): one without a
+ *   passkey it can use (another Apple ID, no sync) from the card ("Add a passkey for this device", more prominent
+ *   after a failed unlock), an unlocked one from the passkeys sheet (`passkeys.open()`, which lists the host's
+ *   passkeys, where one can be removed after a fresh check). Either asks the host, shows the request's code and
+ *   waits; once a device approves it, the page registers the passkey, by itself when it has focus, else on "Create
+ *   passkey", and that counts as a check (it unlocks a locked page). The page has one request, which both show:
+ *   locking while it's open (a check the host wants, the window running out) puts it on the card. While it's open
+ *   no other check runs. An unlocked page shows other devices' requests in a banner, where Approve runs a check of
+ *   its own for that request.
  */
 export function installFaceIdGuard({
 	api,
@@ -171,8 +186,10 @@ export function installFaceIdGuard({
 	let focusBeforeLock = null;
 	/** The one Face ID / Touch ID prompt up at a time; the page and its terminals both join it. @type {Promise<void> | null} */
 	let prompting = null;
-	/** The page went out of sight while that prompt was up: its check doesn't unlock the terminals. */
+	/** The page went out of sight while that prompt (or this device's passkey registration) was up: its check doesn't unlock the terminals. */
 	let promptWentAway = false;
+	/** This device's passkey registration is under way (its sheet is up). */
+	let registering = false;
 	let terminalsLocked = true;
 	/** A terminal prompt that didn't go through: phones stop asking on their own until one does. */
 	let terminalPromptFailed = false;
@@ -184,11 +201,6 @@ export function installFaceIdGuard({
 	let heldUntil = 0;
 	/** The host's last status: whether it takes passkey requests from this device, and how many passkeys this device may use. */
 	let lastStatus = null;
-	/**
-	 * This device's request to add a passkey, while the card shows it.
-	 * @type {{ requestId: string, approvedBy: string | null, registering: boolean, tried: boolean, timer: ReturnType<typeof setTimeout> | null } | null}
-	 */
-	let enrollment = null;
 	/** What the card's button does. */
 	let buttonAction = unlockClicked;
 	/** Our own WebAuthn sheets besides the unlock prompt (approving a request): losing focus to one isn't going away. */
@@ -201,10 +213,13 @@ export function installFaceIdGuard({
 	}
 
 	function setLocked(value) {
-		if (value && !locked) rememberFocus();
+		const locking = value && !locked;
+		if (locking) rememberFocus();
 		locked = value;
 		document.body.classList.toggle("faceid-locked", value);
 		ui.overlay.classList.toggle("open", value);
+		// a request asked for on the unlocked page goes on on the card, which unlocks the page once it's through
+		if (locking && requestIsOpen()) showRequestOnCard();
 		renderSecondary();
 		void approvals.refresh();
 	}
@@ -241,7 +256,7 @@ export function installFaceIdGuard({
 	/** "Add a passkey for this device", wherever the host takes requests from it; more prominent after a failed unlock. */
 	function renderSecondary() {
 		if (!ui.secondary) return;
-		ui.secondary.hidden = !(locked && lastStatus?.deviceEnrollment === true && enrollment === null && buttonAction !== askForPasskey);
+		ui.secondary.hidden = !(locked && lastStatus?.deviceEnrollment === true && !requestIsOpen() && buttonAction !== request.ask);
 		ui.secondary.classList.toggle("prominent", failed || lastStatus?.usableCount === 0);
 	}
 
@@ -252,105 +267,60 @@ export function installFaceIdGuard({
 		ui.code.textContent = code === null ? "" : spacedCode(code);
 	}
 
-	function stopEnrollment() {
-		if (enrollment?.timer) clearTimeout(enrollment.timer);
-		enrollment = null;
-		setCode(null);
+	function requestIsOpen() {
+		return isRequestOpen(request.state());
 	}
 
-	/** Asks the host to let this device add a passkey of its own, then waits for a device that has one to approve it. */
-	async function askForPasskey() {
-		stopEnrollment();
-		const asking = { requestId: "", approvedBy: null, registering: false, tried: false, timer: null };
-		enrollment = asking;
-		setStatus("Asking the host…");
-		try {
-			const request = await api.postJson("/api/faceid/enrollment", {});
-			if (enrollment !== asking) return;
-			asking.requestId = request.requestId;
-			setCode(request.code);
-			setStatus(`Approve on a device you already use: it shows ${request.deviceName}'s request with this code.`, {
-				button: "Cancel",
-				action: cancelEnrollment,
-			});
-			schedulePoll(asking);
-		} catch (error) {
-			if (enrollment === asking) endEnrollment(normalizeErrorMessage(error));
+	/** The card shows this device's request while the page is locked, wherever it was asked for. */
+	function showRequestOnCard() {
+		const view = requestView(request.state(), "card");
+		setCode(view.code);
+		const action = view.action === "cancel" || view.action === "create" ? view.action : null;
+		setStatus(view.text, action ? { button: REQUEST_BUTTONS[action], action: request[action] } : {});
+	}
+
+	/** @param {import("./passkeys.js").PasskeyRequest} state */
+	function requestChanged(state) {
+		if (!isRequestOpen(state)) setCode(null);
+		passkeyList.showRequest(state);
+		switch (state.kind) {
+			case "added":
+				if (lastStatus) lastStatus = { ...lastStatus, usableCount: (Number(lastStatus.usableCount) || 0) + 1 };
+				passed();
+				return;
+			case "ended":
+				if (locked) endedOnCard(state.message);
+				return;
+			case "cancelled":
+				if (locked) setStatus(lockMessage, { button: "Unlock" });
+				return;
+			case "idle":
+				return;
+			default:
+				if (locked) showRequestOnCard();
 		}
 	}
 
-	function schedulePoll(current) {
-		current.timer = setTimeout(() => void pollEnrollment(current), ENROLLMENT_POLL_MS);
-	}
-
-	async function pollEnrollment(current) {
-		if (enrollment !== current) return;
-		let view;
-		try {
-			view = await api.getJson(`/api/faceid/enrollment?id=${encodeURIComponent(current.requestId)}`);
-		} catch (error) {
-			if (enrollment !== current) return;
-			if (error?.status === 404) endEnrollment(passkeyMessage(new Error("passkey_request_not_found")));
-			else schedulePoll(current);
-			return;
-		}
-		if (enrollment !== current) return;
-		if (view?.state === "pending") {
-			schedulePoll(current);
-			return;
-		}
-		if (view?.state === "approved") {
-			approvedEnrollment(current, typeof view.approvedBy === "string" ? view.approvedBy : "another device");
-			return;
-		}
-		endEnrollment(view?.state === "denied" ? "Denied on the other device." : passkeyMessage(new Error(`passkey_request_${String(view?.state)}`)));
-	}
-
-	function approvedEnrollment(current, approvedBy) {
-		current.approvedBy = approvedBy;
-		setStatus(`Approved on ${approvedBy}. Create this device's passkey to unlock.`, { button: "Create passkey", action: registerApproved });
-		// whoever asked is waiting for this, so even a laptop asks by itself, once the page has focus
-		if (hasFocus()) void registerApproved();
-	}
-
-	/** Coming back to an approved request whose page hasn't asked yet (it had no focus). */
-	function resumeEnrollment() {
-		if (enrollment?.approvedBy && !enrollment.tried && hasFocus()) void registerApproved();
-	}
-
-	async function registerApproved() {
-		const current = enrollment;
-		if (!current?.approvedBy || current.registering) return;
-		current.registering = true;
-		current.tried = true;
-		setStatus("Creating this device's passkey…");
-		try {
-			const challenge = await api.postJson("/api/faceid/challenge", { kind: "enroll", requestId: current.requestId });
-			const { startRegistration } = await webauthn();
-			const credential = await startRegistration({ optionsJSON: challenge.options });
-			await api.postJson("/api/faceid/verify", { challengeId: challenge.challengeId, credential });
-		} catch (error) {
-			current.registering = false;
-			if (enrollment !== current) return;
-			if (error instanceof Error && error.message.startsWith("passkey_request_")) endEnrollment(passkeyMessage(error));
-			else setStatus(normalizeErrorMessage(error), { button: "Create passkey", action: registerApproved });
-			return;
-		}
-		stopEnrollment();
-		if (lastStatus) lastStatus = { ...lastStatus, usableCount: (Number(lastStatus.usableCount) || 0) + 1 };
-		passed();
-	}
-
-	function cancelEnrollment() {
-		stopEnrollment();
-		setStatus(lockMessage, { button: "Unlock" });
-	}
-
-	/** The request ended without a passkey: back to the lock, with asking again on offer. */
-	function endEnrollment(message) {
-		stopEnrollment();
-		failed = true;
+	/**
+	 * The request ended without a passkey: back to the lock, with asking again on offer. A page only covered while it was
+	 * away (its check still good) doesn't count it as a failed check, so coming back uncovers it.
+	 */
+	function endedOnCard(message) {
+		if (hostDemandsCheck || !checkIsFresh()) failed = true;
 		setStatus(message, { button: "Try again" });
+	}
+
+	/** Registering this device's passkey: our own sheet, and the check it grants doesn't unlock terminals if the page went out of sight meanwhile. */
+	function registrationCeremony(run) {
+		return ownCeremony(async () => {
+			promptWentAway = false;
+			registering = true;
+			try {
+				return await run();
+			} finally {
+				registering = false;
+			}
+		});
 	}
 
 	/** Runs one of our own WebAuthn sheets besides the unlock prompt; never while that prompt is up. */
@@ -373,6 +343,15 @@ export function installFaceIdGuard({
 		intervalMs: approvalsIntervalMs,
 	});
 
+	const request = createPasskeyRequest({
+		api,
+		webauthn,
+		ceremony: registrationCeremony,
+		hasFocus,
+		onChange: requestChanged,
+		pollMs: ENROLLMENT_POLL_MS,
+	});
+
 	const passkeyList = createPasskeyList({
 		api,
 		// removing a passkey takes a check from the fresh window, like starting a session
@@ -380,6 +359,8 @@ export function installFaceIdGuard({
 			if (!checkIsFresh()) await prompt();
 		},
 		confirm: (message) => holdFocus(() => confirmDialog(message)),
+		request,
+		canAsk: () => lastStatus?.deviceEnrollment === true,
 	});
 
 	/** Tells the page a check is good again (`pi-web-faceid-unlocked`), so streams the host closed for want of one reconnect. */
@@ -441,7 +422,7 @@ export function installFaceIdGuard({
 	/** Asks for Face ID / Touch ID (enrolling this browser the first time). Asking while a prompt is up joins that one. */
 	function prompt(knownStatus = null) {
 		if (prompting) return prompting;
-		if (enrollment) return Promise.reject(new Error("Finish adding this device's passkey first."));
+		if (requestIsOpen()) return Promise.reject(new Error(REQUEST_PENDING_TEXT));
 		promptWentAway = false;
 		prompting = runPrompt(knownStatus).finally(() => {
 			prompting = null;
@@ -489,7 +470,7 @@ export function installFaceIdGuard({
 	 * prompts: on a gesture, or by itself where that's allowed; else it offers Unlock and waits.
 	 */
 	async function runCheck({ gesture }) {
-		if (inFlight || enrollment) return;
+		if (inFlight || requestIsOpen()) return;
 		inFlight = true;
 		failed = false;
 		try {
@@ -500,7 +481,7 @@ export function installFaceIdGuard({
 				return;
 			}
 			if (status.enrolled && status.deviceEnrollment === true && status.usableCount === 0) {
-				setStatus(passkeyMessage(new Error("faceid_no_passkey_for_device")), { button: "Add a passkey for this device", action: askForPasskey });
+				setStatus(passkeyMessage(new Error("faceid_no_passkey_for_device")), { button: REQUEST_BUTTONS.ask, action: request.ask });
 				return;
 			}
 			if (!gesture && !autoPrompt) {
@@ -522,8 +503,8 @@ export function installFaceIdGuard({
 	function requireCheck(message) {
 		lockMessage = message;
 		setLocked(true);
-		// the card is showing this device's request: it unlocks once that's through
-		if (enrollment) return;
+		// the card shows this device's request (setLocked put it there): it unlocks once that's through
+		if (requestIsOpen()) return;
 		if (autoPrompt && !hasFocus()) {
 			setStatus(message, { button: "Unlock" });
 			return;
@@ -552,12 +533,13 @@ export function installFaceIdGuard({
 	function terminalsAway(how) {
 		const holdingFocus = holding > 0 || performance.now() < heldUntil;
 		if (!awayLocksTerminals({ how, prompting: prompting !== null || ceremonies > 0, holdingFocus })) return;
-		if (prompting) promptWentAway = true;
+		if (prompting || registering) promptWentAway = true;
 		lockTerminals();
 	}
 
 	/** @returns {Promise<string | null>} null once the terminals are unlocked, else why they aren't */
 	async function unlockTerminals() {
+		if (requestIsOpen()) return REQUEST_PENDING_TEXT;
 		try {
 			await prompt();
 		} catch (error) {
@@ -568,7 +550,7 @@ export function installFaceIdGuard({
 	}
 
 	function askForTerminals() {
-		if (!terminalsLocked || !autoPrompt || terminalPromptFailed || prompting || !hasFocus()) return;
+		if (!terminalsLocked || !autoPrompt || terminalPromptFailed || prompting || requestIsOpen() || !hasFocus()) return;
 		if ([...terminalWatchers].some((watcher) => watcher.wantsUnlock())) void unlockTerminals();
 	}
 
@@ -597,21 +579,28 @@ export function installFaceIdGuard({
 		lock: lockTerminals,
 		/** The host refused a terminal (another tab locked them, or the check got too old): a phone asks right away. */
 		refused() {
-			if (autoPrompt && !terminalPromptFailed && !prompting && hasFocus()) void unlockTerminals();
+			if (autoPrompt && !terminalPromptFailed && !prompting && !requestIsOpen() && hasFocus()) void unlockTerminals();
 		},
 		holdFocus,
 	};
 
 	function onAway() {
-		if (!watching || inFlight || prompting || locked || !coverWhenAway) return;
+		if (!watching || inFlight || prompting || ceremonies > 0 || locked || !coverWhenAway) return;
 		setLocked(true);
-		setStatus("Session hidden.");
+		// with this device's request open the cover shows it (setLocked put it there)
+		if (!requestIsOpen()) setStatus("Session hidden.");
 	}
 
 	function onReturn() {
 		if (!watching || inFlight || prompting) return;
-		if (enrollment) {
-			resumeEnrollment();
+		if (requestIsOpen()) {
+			// uncovered as usual while the check is good, else locked with the request on the card; then it carries on
+			if (!hostDemandsCheck && checkIsFresh()) {
+				if (locked) unlock();
+			} else {
+				requireCheck(hostDemandsCheck ? lockMessage : UNLOCK_TEXT);
+			}
+			request.resume();
 			return;
 		}
 		if (failed) return;
@@ -662,7 +651,7 @@ export function installFaceIdGuard({
 		});
 
 		ui.button?.addEventListener("click", () => void buttonAction());
-		ui.secondary?.addEventListener("click", () => void askForPasskey());
+		ui.secondary?.addEventListener("click", () => void request.ask());
 	}
 
 	return {

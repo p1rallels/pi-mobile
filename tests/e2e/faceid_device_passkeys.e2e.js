@@ -14,9 +14,10 @@ test.beforeEach(({}, testInfo) => {
 
 /**
  * The host's side of it: passkeys (bound to a device or not), the devices' Face ID sessions, requests and challenges.
- * Each page calls it as its device, the way the mTLS proxy would name it.
+ * Each page calls it as its device, the way the mTLS proxy would name it. `deviceEnrollment: false` is a host that
+ * takes no requests from these devices (no device cert, say).
  */
-function fakeHost() {
+function fakeHost({ deviceEnrollment = true } = {}) {
 	const state = {
 		/** @type {{ id: string, device: string | null }[]} */
 		passkeys: [{ id: "owner", device: null }],
@@ -43,7 +44,7 @@ function fakeHost() {
 					enrolled: true,
 					credentialCount: state.passkeys.length,
 					canRegister: false,
-					deviceEnrollment: true,
+					deviceEnrollment,
 					usableCount: usable(device).length,
 					...WINDOWS,
 					verifiedSecondsAgo: state.sessions.has(device) ? 0 : null,
@@ -144,13 +145,13 @@ function fakeHost() {
  * A page for one device: the guard on a fake clock, its api the shared fake host, its authenticator holding `keys`.
  * @param {import("@playwright/test").Browser} browser @param {ReturnType<typeof fakeHost>} host
  */
-async function devicePage(browser, host, { device, keys }) {
+async function devicePage(browser, host, { device, keys, touch = false }) {
 	const context = await browser.newContext();
 	await context.exposeBinding("__piHost", (_source, method, path, body) => host.handle(device, method, path, body));
 	const page = await context.newPage();
 	await page.goto("/health");
 	await page.evaluate(
-		async ({ keys: held }) => {
+		async ({ keys: held, touch: onTouch }) => {
 			const { installFaceIdGuard } = await import("/app/core/faceid.js");
 			const t = { clock: 1_000_000_000, keys: held, prompts: 0, registrations: 0 };
 			const call = async (method, path, body) => {
@@ -180,15 +181,20 @@ async function devicePage(browser, host, { device, keys }) {
 				webauthn,
 				now: () => t.clock,
 				hasFocus: () => true,
-				touch: false,
+				touch: onTouch,
 				sendTerminalLock: async () => undefined,
 				approvalsIntervalMs: 150,
 				confirmDialog: () => true,
 			});
 			Object.assign(window, { __faceid: t, __guard: guard });
+			// whether the card ever opened, even for a moment
+			new MutationObserver((records) => {
+				const opened = (/** @type {string | null} */ classes) => (classes ?? "").split(" ").includes("open");
+				if (records.some((record) => opened(record.oldValue) || opened(/** @type {Element} */ (record.target).className))) t.cardOpened = true;
+			}).observe(/** @type {Element} */ (document.querySelector(".faceid-overlay")), { attributes: true, attributeFilter: ["class"], attributeOldValue: true });
 			void guard.start();
 		},
-		{ keys },
+		{ keys, touch },
 	);
 	return page;
 }
@@ -213,6 +219,38 @@ const card = (page) =>
 			keys: t.keys,
 		};
 	});
+
+/** The passkeys sheet: its rows, and this device's request below them. @param {import("@playwright/test").Page} page */
+const sheet = (page) =>
+	page.evaluate(() => {
+		const root = document.querySelector(".faceid-sheet");
+		const shown = (selector) => {
+			const node = /** @type {HTMLElement | null} */ (root?.querySelector(selector) ?? null);
+			return node && !node.hidden && !node.closest("[hidden]") ? node.textContent : null;
+		};
+		return {
+			open: root?.classList.contains("open") ?? false,
+			rows: [...(root?.querySelectorAll(".faceid-passkey-title") ?? [])].map((row) => row.textContent),
+			text: shown(".faceid-sheet-add-text"),
+			code: shown(".faceid-sheet-add-code"),
+			button: shown(".faceid-sheet-add-button"),
+			cardOpened: /** @type {any} */ (window).__faceid.cardOpened === true,
+		};
+	});
+
+/** @param {import("@playwright/test").Page} page @param {number} minutes */
+const later = (page, minutes) => page.evaluate((ms) => void (/** @type {any} */ (window).__faceid.clock += ms), minutes * 60_000);
+
+/** Two unlocked devices whose browsers hold the host's first passkey: the laptop approves, the macbook asks from its sheet. */
+async function unlockedPair(browser, host, { touch = false } = {}) {
+	host.state.sessions.add("macbook");
+	const laptop = await devicePage(browser, host, { device: "laptop", keys: ["owner"] });
+	const macbook = await devicePage(browser, host, { device: "macbook", keys: ["owner"], touch });
+	await expect.poll(() => card(macbook)).toMatchObject({ open: false });
+	await macbook.evaluate(() => /** @type {any} */ (window).__guard.passkeys.open());
+	await expect.poll(() => sheet(macbook)).toMatchObject({ open: true, rows: [expect.stringContaining("any device")], button: "Add a passkey for this device", text: null });
+	return { laptop, macbook };
+}
 
 test("a device without a usable passkey asks for its own, another device approves it, and it registers and unlocks", async ({ browser }) => {
 	const host = fakeHost();
@@ -289,4 +327,123 @@ test("a denied request goes back to the lock, with asking again on offer", async
 	});
 	expect(host.state.passkeys).toHaveLength(1);
 	expect((await card(laptop)).prompts).toBe(0);
+});
+
+test("an unlocked device adds a passkey of its own from the passkeys sheet, and that counts as a check", async ({ browser }) => {
+	const host = fakeHost();
+	const { laptop, macbook } = await unlockedPair(browser, host);
+
+	await macbook.getByRole("button", { name: "Add a passkey for this device" }).click();
+	await expect.poll(() => sheet(macbook)).toMatchObject({ code: "482 913", button: "Cancel" });
+	expect((await sheet(macbook)).text).toContain("Approve on a device you already use: it shows macbook's request");
+
+	const banner = laptop.locator(".faceid-approvals .faceid-approval");
+	await expect(banner).toHaveCount(1);
+	await expect(banner).toContainText("macbook wants a passkey of its own");
+	await expect(macbook.locator(".faceid-approvals .faceid-approval")).toHaveCount(0);
+
+	// the check the passkey grants is the newest: 10 minutes on, the window counts from it
+	await later(macbook, 10);
+	await banner.getByRole("button", { name: "Approve" }).click();
+	await expect.poll(() => sheet(macbook), { timeout: 10_000 }).toMatchObject({
+		open: true,
+		rows: [expect.stringContaining("any device"), expect.stringContaining("macbook (this device)")],
+		text: "Added a passkey for this device.",
+		code: null,
+		button: "Add a passkey for this device",
+	});
+	const { keys } = await card(macbook);
+	expect(keys).toHaveLength(2);
+	expect(host.state.passkeys).toEqual([
+		{ id: "owner", device: null },
+		{ id: keys[1], device: "macbook" },
+	]);
+
+	await later(macbook, 10);
+	await macbook.evaluate(() => window.dispatchEvent(new Event("focus")));
+	await macbook.waitForTimeout(300);
+	expect(await card(macbook)).toMatchObject({ open: false, prompts: 0 });
+	expect((await sheet(macbook)).cardOpened).toBe(false);
+
+	// a sheet opened afresh doesn't show how the last request went
+	await macbook.getByRole("button", { name: "Close" }).click();
+	await macbook.evaluate(() => /** @type {any} */ (window).__guard.passkeys.open());
+	await expect.poll(() => sheet(macbook)).toMatchObject({ open: true, text: null, button: "Add a passkey for this device" });
+});
+
+test("a request from the sheet that's denied says so, with Add back", async ({ browser }) => {
+	const host = fakeHost();
+	const { laptop, macbook } = await unlockedPair(browser, host);
+	await macbook.getByRole("button", { name: "Add a passkey for this device" }).click();
+	await expect.poll(() => sheet(macbook)).toMatchObject({ code: "482 913", button: "Cancel" });
+
+	const banner = laptop.locator(".faceid-approvals .faceid-approval");
+	await banner.getByRole("button", { name: "Deny" }).click();
+	await expect.poll(() => sheet(macbook), { timeout: 10_000 }).toMatchObject({
+		text: "Denied on the other device.",
+		code: null,
+		button: "Add a passkey for this device",
+		cardOpened: false,
+	});
+	expect(host.state.passkeys).toHaveLength(1);
+	expect(await card(macbook)).toMatchObject({ open: false, keys: ["owner"] });
+});
+
+test("closing the sheet stops a request still waiting for approval", async ({ browser }) => {
+	const host = fakeHost();
+	const { laptop, macbook } = await unlockedPair(browser, host);
+	await macbook.getByRole("button", { name: "Add a passkey for this device" }).click();
+	await expect.poll(() => sheet(macbook)).toMatchObject({ code: "482 913" });
+	await macbook.getByRole("button", { name: "Close" }).click();
+	await expect.poll(() => sheet(macbook)).toMatchObject({ open: false, code: null });
+
+	// the approval comes too late: nothing registers
+	await laptop.locator(".faceid-approvals .faceid-approval").getByRole("button", { name: "Approve" }).click();
+	await macbook.waitForTimeout(2_500);
+	expect(host.state.passkeys).toHaveLength(1);
+	expect(await card(macbook)).toMatchObject({ open: false, keys: ["owner"] });
+});
+
+test("no Add in the sheet where the host takes no requests from this device", async ({ browser }) => {
+	const host = fakeHost({ deviceEnrollment: false });
+	host.state.sessions.add("macbook");
+	const macbook = await devicePage(browser, host, { device: "macbook", keys: ["owner"] });
+	await expect.poll(() => card(macbook)).toMatchObject({ open: false });
+	await macbook.evaluate(() => /** @type {any} */ (window).__guard.passkeys.open());
+	await expect.poll(() => sheet(macbook)).toMatchObject({ open: true, rows: [expect.stringContaining("any device")], button: null, text: null });
+});
+
+test("a page that locks while the sheet's request waits shows it on the card, and registering unlocks it", async ({ browser }) => {
+	const host = fakeHost();
+	const { laptop, macbook } = await unlockedPair(browser, host);
+	await macbook.getByRole("button", { name: "Add a passkey for this device" }).click();
+	await expect.poll(() => sheet(macbook)).toMatchObject({ code: "482 913" });
+
+	await macbook.evaluate(() => window.dispatchEvent(new CustomEvent("pi-web-faceid-required", { detail: { message: "Fresh Face ID verification required." } })));
+	await expect.poll(() => card(macbook)).toMatchObject({ open: true, code: "482 913", button: "Cancel", secondary: null, prompts: 0 });
+	expect((await card(macbook)).subtitle).toContain("Approve on a device you already use");
+
+	await laptop.locator(".faceid-approvals .faceid-approval").getByRole("button", { name: "Approve" }).click();
+	await expect.poll(() => card(macbook), { timeout: 10_000 }).toMatchObject({ open: false, code: null, prompts: 0 });
+	expect(host.state.passkeys).toHaveLength(2);
+	await expect.poll(() => sheet(macbook)).toMatchObject({ text: "Added a passkey for this device.", rows: [expect.any(String), expect.stringContaining("macbook (this device)")] });
+});
+
+test("a phone that asked from the sheet and went away is uncovered on its way back, and the request carries on", async ({ browser }) => {
+	const host = fakeHost();
+	const { laptop, macbook: phone } = await unlockedPair(browser, host, { touch: true });
+	await phone.getByRole("button", { name: "Add a passkey for this device" }).click();
+	await expect.poll(() => sheet(phone)).toMatchObject({ code: "482 913" });
+
+	// away, the cover shows the request rather than the session
+	await phone.evaluate(() => window.dispatchEvent(new Event("blur")));
+	await expect.poll(() => card(phone)).toMatchObject({ open: true, code: "482 913", button: "Cancel" });
+	await phone.evaluate(() => window.dispatchEvent(new Event("focus")));
+	await expect.poll(() => card(phone)).toMatchObject({ open: false });
+	expect(await sheet(phone)).toMatchObject({ open: true, code: "482 913", button: "Cancel" });
+
+	await laptop.locator(".faceid-approvals .faceid-approval").getByRole("button", { name: "Approve" }).click();
+	await expect.poll(() => sheet(phone), { timeout: 10_000 }).toMatchObject({ text: "Added a passkey for this device.", code: null });
+	expect(await card(phone)).toMatchObject({ open: false, prompts: 0 });
+	expect(host.state.passkeys).toHaveLength(2);
 });

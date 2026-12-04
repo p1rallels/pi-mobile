@@ -62,7 +62,7 @@
       min-height: 2.8em;
     }
 
-    .faceid-button {
+    .faceid-button, .faceid-sheet-add-button {
       margin-top: 12px;
       border: 1px solid #335463;
       border-radius: 8px;
@@ -189,6 +189,10 @@
     .faceid-passkey-title { color: #d6ebea; font-size: 13px; overflow-wrap: anywhere; }
     .faceid-passkey-meta { color: #93a6af; font-size: 12px; margin-top: 2px; }
     .faceid-sheet-status { color: #e0b774; font-size: 12px; margin-top: 8px; min-height: 1em; }
+    .faceid-sheet-add { border-top: 1px solid #1d2a33; margin-top: 8px; padding-top: 10px; }
+    .faceid-sheet-add-text { color: #93a6af; font-size: 13px; }
+    .faceid-sheet-add-code { margin-top: 6px; }
+    .faceid-sheet-add-button { margin-top: 10px; }
 
     /* ── App-level chrome (header bar) ────────────────────── */
     .app-header {
