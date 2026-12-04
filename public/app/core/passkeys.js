@@ -482,7 +482,7 @@ export function createPasskeyList({ api, ensureFresh, confirm, request, canAsk, 
 		/** @param {PasskeyRequest} state */
 		showRequest(state) {
 			renderRequest();
-			if (state.kind === "added") void load();
+			if (state.kind === "added" && sheet.classList.contains("open")) void load();
 		},
 	};
 }
