@@ -43,12 +43,14 @@ const settings = { theme: "system", mode: "fast", advanced: false };
 try {
 	Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}"));
 } catch {}
-// Optional branding without editing the code: localStorage "pi-simple.brand" = {"name": "Your Co", "logo": "/path/logo.png"}.
+// Optional branding without editing the code: localStorage "pi-simple.brand" =
+// {"name": "Your Co", "logo": "/path/logo.png", "user": {"name": "Sam", "fullName": "Sam Lee", "initials": "SL", "email": "sam@your.co"}}.
 const BRAND_KEY = "pi-simple.brand";
 try {
 	const brand = JSON.parse(localStorage.getItem(BRAND_KEY) || "{}");
 	if (typeof brand.name === "string" && brand.name) ORG.name = brand.name;
 	if (typeof brand.logo === "string" && brand.logo) ORG.logo = brand.logo;
+	for (const k of ["name", "fullName", "initials", "email"]) if (typeof brand.user?.[k] === "string" && brand.user[k]) USER[k] = brand.user[k];
 } catch {}
 function saveSettings() {
 	try {
