@@ -1097,16 +1097,14 @@ function showSignIn() {
 	const wrap = $("#signin");
 	const card = el("div", { class: "signin-card" });
 	const intro = () => fill(card,
-		el("div", { class: "signin-logo", text: "π" }),
-		el("h1", { text: "pi" }),
-		el("p", { class: "signin-sub", text: `Your AI assistant at ${ORG.name}` }),
-		el("button", { class: "btn-google", onclick: start }, el("span", { class: "g-badge", "aria-hidden": "true", text: "G" }), "Sign in with Google"),
-		el("p", { class: "signin-fine", text: "Use your work Google account. Your chats and files stay in your own private workspace that only you can see." }));
+		el("div", { class: "signin-title", text: `Sign in to pi at ${ORG.name}` }),
+		el("div", { class: "signin-sub", text: "Use your work Google account. Your chats and files stay in your own private workspace." }),
+		el("button", { class: "signin-button", type: "button", onclick: start }, "Sign in with Google"),
+		el("span", { class: "signin-fine", text: "Only you can see your workspace." }));
 	const step = (label, st) => el("div", { class: `signin-step ${st}` }, st === "done" ? svg("check") : st === "running" ? spinner() : el("span", { class: "dot" }), el("span", { text: label }));
 	const steps = [`Signed in as ${USER.email}`, "Getting your private workspace ready", "Loading your chats"];
 	const progress = (i) => fill(card,
-		el("div", { class: "signin-logo", text: "π" }),
-		el("h1", { text: `Welcome, ${USER.name}` }),
+		el("div", { class: "signin-title", text: `Welcome, ${USER.name}` }),
 		el("div", { class: "signin-steps" }, steps.map((t, j) => step(t, j < i ? "done" : j === i ? "running" : "todo"))));
 	async function start() {
 		for (let i = 0; i <= steps.length; i++) {
@@ -1121,7 +1119,6 @@ function showSignIn() {
 	intro();
 	fill(wrap, card);
 	wrap.hidden = false;
-	wrap.querySelector(".btn-google").focus();
 }
 
 function signOut() {

@@ -543,20 +543,30 @@ td.old { color: var(--muted); text-decoration: line-through; }
 .undo-row .ac-result { margin-top: 0; }
 .undo-hint { font-size: 12.5px; color: var(--muted); }
 
-/* ---------- sign-in (front door) ---------- */
-.signin-wrap { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 24px; background: var(--bg); }
-.signin-card { width: min(400px, 100%); text-align: center; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 20px; padding: 36px 32px 28px; box-shadow: var(--shadow); }
-.signin-logo { width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 16px; background: var(--accent); color: var(--accent-text); display: grid; place-items: center; font-size: 30px; font-weight: 700; }
-.signin-card h1 { font-size: 24px; margin: 0 0 4px; }
-.signin-sub { color: var(--text-2); margin: 0 0 22px; }
-.btn-google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 44px; border-radius: 11px; border: 1px solid var(--border-strong); background: var(--bg-elev); font-size: 15px; font-weight: 600; color: var(--text); }
-.btn-google:hover { background: var(--bg); }
-.g-badge { width: 22px; height: 22px; border-radius: 6px; background: #1a73e8; color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
-.signin-fine { font-size: 12.5px; color: var(--muted); line-height: 1.5; margin: 16px 0 0; }
-.signin-steps { display: flex; flex-direction: column; gap: 10px; margin: 18px 0 4px; text-align: left; }
-.signin-step { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
-.signin-step.done { color: var(--text); }
-.signin-step.done .ic { width: 18px; height: 18px; color: var(--ok); }
-.signin-step.running { color: var(--text); font-weight: 550; }
-.signin-step .dot { width: 18px; height: 18px; display: inline-grid; place-items: center; }
-.signin-step .dot::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); }
+/* ---------- sign-in (front door): same look as pi-web's stock lock screen (public/styles.css .faceid-*) ---------- */
+.signin-wrap {
+  position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: radial-gradient(circle at 15% 20%, rgba(138, 190, 183, 0.2), transparent 55%), #0b0e13;
+  font-family: "Cascadia Code", "SF Mono", ui-monospace, "Fira Code", Menlo, monospace; font-size: 13.5px; line-height: 1.5;
+}
+.signin-card {
+  width: min(420px, 100%); border: 1px solid #2a3840; border-radius: 14px; background: linear-gradient(180deg, #121924 0%, #0f141d 100%);
+  padding: 18px; box-shadow: 0 24px 60px rgba(0,0,0,.45); text-align: center;
+}
+.signin-title { color: #d6ebea; font-size: 16px; font-weight: 700; letter-spacing: .02em; }
+.signin-sub { color: #93a6af; margin-top: 8px; font-size: 13px; min-height: 2.8em; }
+.signin-button {
+  margin-top: 12px; border: 1px solid #335463; border-radius: 8px; background: #17313f; color: #c4dde0;
+  font: inherit; font-size: 12px; padding: 7px 14px; cursor: pointer;
+}
+.signin-button:hover { background: #1c3a4a; }
+.signin-button:focus-visible { outline: 2px solid #8abeb7; outline-offset: 2px; }
+.signin-fine { display: block; margin: 10px auto 0; color: #7f969f; font-size: 12px; }
+.signin-steps { display: inline-flex; flex-direction: column; gap: 6px; margin-top: 10px; text-align: left; }
+.signin-step { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #5f727b; }
+.signin-step.done { color: #93a6af; }
+.signin-step.running { color: #d6ebea; }
+.signin-step .ic { width: 15px; height: 15px; color: #8abeb7; }
+.signin-step .spinner { width: 13px; height: 13px; border-color: #335463; border-top-color: #8abeb7; }
+.signin-step .dot { width: 15px; height: 15px; display: inline-grid; place-items: center; }
+.signin-step .dot::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #335463; }
