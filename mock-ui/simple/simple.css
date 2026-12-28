@@ -88,6 +88,7 @@ a { color: var(--accent); }
   width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
   background: var(--accent); color: var(--accent-text); font-size: 17px; font-weight: 700;
 }
+.brand-logo.img { object-fit: cover; background: #000; }
 .sidebar .sb-close { display: none; }
 .new-chat {
   display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px;

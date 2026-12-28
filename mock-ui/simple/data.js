@@ -1,7 +1,7 @@
 // Fake data and scripted answers for the simple-layout mock. Nothing here talks to a server: every number is sample data.
 
 // Everything here is made up: a demo company and person, and generic names for the company systems pi reads from.
-export const ORG = { name: "Example Co" };
+export const ORG = { name: "Example Co", logo: null };
 export const USER = { name: "Alex", fullName: "Alex Rivera", initials: "AR", email: "alex@example.com" };
 
 const P = (d, extra = "") => `<path d="${d}"${extra}/>`;

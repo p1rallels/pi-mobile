@@ -43,6 +43,13 @@ const settings = { theme: "system", mode: "fast", advanced: false };
 try {
 	Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}"));
 } catch {}
+// Optional branding without editing the code: localStorage "pi-simple.brand" = {"name": "Your Co", "logo": "/path/logo.png"}.
+const BRAND_KEY = "pi-simple.brand";
+try {
+	const brand = JSON.parse(localStorage.getItem(BRAND_KEY) || "{}");
+	if (typeof brand.name === "string" && brand.name) ORG.name = brand.name;
+	if (typeof brand.logo === "string" && brand.logo) ORG.logo = brand.logo;
+} catch {}
 function saveSettings() {
 	try {
 		localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -1165,6 +1172,10 @@ function wire() {
 	$("#me-name").textContent = USER.fullName;
 	$("#me-sub").textContent = `${ORG.name} workspace`;
 	$("#brand-name").textContent = ORG.name;
+	if (ORG.logo) {
+		$(".brand-logo").replaceWith(el("img", { class: "brand-logo img", src: ORG.logo, alt: `${ORG.name} logo` }));
+		$('link[rel="icon"]').href = ORG.logo;
+	}
 	$("#open-workspace").onclick = openWorkspace;
 	$("#new-chat").onclick = () => { state.homeDraft = newDraft(); go("home"); };
 	document.querySelectorAll("[data-nav]").forEach((b) => (b.onclick = () => go(b.dataset.nav)));
