@@ -1,0 +1,251 @@
+/* Flat layout, loaded last: hairlines instead of shadows, no floating slabs or bubbles, a serif voice for greetings and answers.
+   Colors come from the palette in themes.css, as in the glass look: a tinted canvas and dark side slabs.
+   Replaces glass.css (swap the two <link>s to go back). */
+
+:root {
+  --bg: var(--p-canvas);
+  --bg-elev: #ffffff;
+  --bg-sidebar: rgb(var(--p-slab2));
+  --bg-hover: rgba(14, 24, 18, 0.05);
+  --bg-active: rgba(14, 24, 18, 0.08);
+  --bg-bubble: color-mix(in srgb, var(--p-weak) 75%, #ffffff);
+  --text: #0e120f;
+  --text-2: #49524b;
+  --muted: #7a847c;
+  --border: rgba(14, 24, 18, 0.1);
+  --border-strong: rgba(14, 24, 18, 0.18);
+  --accent: var(--p-accent);
+  --accent-text: #ffffff;
+  --accent-weak: var(--p-weak);
+  --ok: #2b7a50;
+  --warn: #9a5b00;
+  --warn-weak: #fbefd9;
+  --danger: #b3403a;
+  --shadow: 0 1px 2px rgba(12, 30, 20, 0.04);
+  --shadow-lg: 0 12px 36px rgba(12, 30, 20, 0.16), 0 1px 3px rgba(12, 30, 20, 0.06);
+  --radius: 12px;
+  --font: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --serif: "Source Serif 4", ui-serif, Georgia, serif;
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --none: 0 0 #0000;
+  --surface: var(--bg-elev);
+  --surface-border: var(--border);
+  --surface-hi: var(--none);
+  --surface-shadow: var(--none);
+  --surface-lift: var(--none);
+  --glass: var(--bg-elev);
+  --glass-edge: var(--border);
+  --glass-hi: var(--none);
+  --sage: var(--p-btn2);
+  --sage-ink: var(--p-ink);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  color-scheme: light;
+}
+/* dark: the whole app in dark mode, and always the two side slabs */
+:root[data-theme="dark"], .sidebar, .panel {
+  --bg: var(--p-canvas-dk);
+  --bg-elev: color-mix(in srgb, var(--p-canvas-dk) 90%, #ffffff);
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --bg-active: rgba(255, 255, 255, 0.1);
+  --bg-bubble: color-mix(in srgb, var(--p-canvas-dk) 84%, #ffffff);
+  --text: #e9efe9;
+  --text-2: #b3bdb6;
+  --muted: #818b84;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --accent: var(--p-accent-dk);
+  --accent-text: var(--p-ink);
+  --accent-weak: color-mix(in srgb, var(--p-accent-dk) 14%, transparent);
+  --ok: #92d3ab;
+  --warn: #e9b35c;
+  --warn-weak: rgba(233, 179, 92, 0.14);
+  --danger: #ef8a83;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 12px 36px rgba(0, 0, 0, 0.5);
+  --sage: var(--p-accent-dk);
+  --surface: var(--bg-elev);
+  --surface-border: var(--border);
+  --glass: var(--bg-elev);
+  --glass-edge: var(--border);
+  color-scheme: dark;
+}
+.sidebar, .panel { background: rgb(var(--p-slab2)); color: var(--text); border-color: rgba(255, 255, 255, 0.07); }
+:root[data-theme="dark"] .sidebar, :root[data-theme="dark"] .panel { background: color-mix(in srgb, rgb(var(--p-slab2)) 70%, #000); }
+.main { border-radius: 0; box-shadow: none; }
+
+body { background: var(--bg); }
+
+/* ---------- type: one font (--font) for every screen, label and status; the serif only for pi's own words ---------- */
+#signin, #signin *, .mi-tag, select, option, .page h1, .dm-head h2, .modal h2, .modal-title, .at-n { font-family: var(--font); }
+.page h1, .dm-head h2, .modal h2, .modal-title { font-weight: 600; letter-spacing: -0.015em; }
+.hello h1 { font-family: var(--serif); font-weight: 400; letter-spacing: -0.01em; }
+.md { font-family: var(--serif); font-size: 16.5px; line-height: 1.6; }
+.md code { font-family: var(--mono); }
+.sb-group, .panel-head, .ptab, .pn-title, .ws-h, .set-group, .tbl th, .source, .rr-when, .tm-time, .bp-when,
+.act-time, .v-time, .sec-hint, .pi-model, .st-pill, .msg-model {
+  font-family: var(--font); text-transform: none; letter-spacing: 0;
+}
+.sb-group { font-size: 12px; font-weight: 500; color: var(--muted); padding: 14px 10px 4px; }
+.pn-title, .ws-h, .set-group { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.tbl th { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.source { font-size: 12px; }
+.rr-when, .tm-time, .bp-when, .act-time, .v-time, .msg-model, .pi-model { font-size: 12px; font-weight: 400; }
+.sec-hint { font-size: 12.5px; }
+.tbl td { font-variant-numeric: tabular-nums; }
+
+/* ---------- sidebar ---------- */
+.brand-logo { box-shadow: none; }
+.sb-collapse { margin-left: auto; color: var(--muted); }
+.sb-collapse .ic { transform: scaleX(-1); }
+.new-chat { box-shadow: none; }
+.new-chat .ic { width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: var(--sage); color: var(--sage-ink); }
+.sb-status { display: flex; gap: 6px; padding: 0 4px 6px; }
+.st-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px;
+  font-size: 12px; line-height: 1.5; color: var(--muted); background: none; border: 1px solid var(--border);
+}
+button.st-pill:disabled { cursor: default; }
+.st-pill .st-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: 0.5; }
+.st-pill.need { color: var(--warn); background: var(--warn-weak); border-color: transparent; cursor: pointer; }
+.st-pill.need .st-dot { background: var(--warn); opacity: 1; }
+.st-pill.run { color: var(--ok); }
+.st-pill.run .st-dot { background: var(--ok); opacity: 1; animation: pulse 1.2s ease-in-out infinite; }
+.dot-need { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--warn); }
+.sb-bottom { margin-top: auto; }
+.ws-row { border: 1px solid var(--border); background: none; }
+.ws-row:hover { background: var(--bg-hover); }
+
+@media (min-width: 821px) {
+  .sidebar { transition: width 0.2s var(--ease), padding 0.2s var(--ease); overflow: hidden; }
+  .app.rail .sidebar { width: 60px; padding: 12px 8px; }
+  .app.rail .brand-name, .app.rail .sidebar .lbl, .app.rail .sb-status, .app.rail .sb-chats,
+  .app.rail .me-text, .app.rail .ws-text, .app.rail .me > [data-icon], .app.rail .sb-search input { display: none; }
+  .app.rail .sb-top { flex-direction: column; padding: 2px 0 8px; gap: 6px; }
+  .app.rail .sb-collapse { margin: 0; }
+  .app.rail .sb-collapse .ic { transform: none; }
+  .app.rail .new-chat, .app.rail .sb-link, .app.rail .sb-search, .app.rail .ws-row, .app.rail .me { justify-content: center; padding: 9px 0; gap: 0; border-color: transparent; background: none; }
+  .app.rail .sb-search { cursor: pointer; }
+  .app.rail .sb-badge:not([hidden]) { position: absolute; top: 6px; right: 10px; width: 8px; height: 8px; padding: 0; font-size: 0; background: var(--warn); }
+  .app.rail .sb-link, .app.rail .ws-row { position: relative; }
+  .app.rail .ws-dot { position: absolute; top: 6px; right: 8px; }
+}
+
+/* ---------- chat ---------- */
+.chat { position: relative; }
+.chat-bottom { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding-top: 24px; pointer-events: none; background: linear-gradient(to top, var(--bg) 70%, transparent); }
+.chat-bottom-inner { pointer-events: auto; }
+.bubble { border-radius: 12px; padding: 9px 14px; border: 0; box-shadow: none; }
+.msg-avatar, .msg-avatar.has-pi { background: none; box-shadow: none; border-radius: 0; width: 28px; height: 28px; }
+.composer { border-radius: 18px; border-color: var(--border); box-shadow: 0 4px 20px rgba(12, 30, 20, 0.05); }
+.composer:focus-within { border-color: var(--border-strong); box-shadow: 0 4px 20px rgba(12, 30, 20, 0.07); }
+[data-theme="dark"] .composer { box-shadow: none; }
+.cmp-btn, .model-btn { border-radius: 8px; }
+.send { border-radius: 8px; width: 32px; height: 32px; background: var(--sage); color: var(--sage-ink); border: 0; box-shadow: none; }
+.send.stop { background: var(--text); color: var(--bg); }
+.steps, .tbl-wrap { border-radius: 10px; }
+.tbl tr.total td { background: var(--bg-hover); }
+.action-card { border-radius: 12px; box-shadow: none; }
+.action-card.pending { border-color: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: none; }
+.btn { border-radius: 8px; box-shadow: none; }
+.btn.primary { background: var(--sage); border-color: var(--sage); color: var(--sage-ink); }
+.btn.primary:hover { filter: none; opacity: 0.88; }
+.switch.on { background: var(--sage); }
+.card { border-radius: 10px; box-shadow: none; transform: none; }
+.card:hover { box-shadow: none; transform: none; }
+.card-icon, .conn-logo { box-shadow: none; }
+.agent-card, .conn-card { border-radius: 12px; box-shadow: none; }
+.agent-card:hover, .conn-card:hover { transform: none; box-shadow: none; }
+
+/* ---------- overlays ---------- */
+.menu, .popover { border-radius: 12px; background: var(--bg-elev); box-shadow: var(--shadow-lg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.modal { border-radius: 14px; border: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: pop 0.18s var(--ease); }
+.modal-wrap, .scrim { background: rgba(5, 9, 7, 0.36); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.toast { border-radius: 10px; background: rgb(var(--p-slab2)); color: #eef1ee; border: 0; box-shadow: var(--shadow-lg); }
+.banner { -webkit-backdrop-filter: none; backdrop-filter: none; }
+@keyframes pop { from { opacity: 0; transform: translateY(4px); } }
+@keyframes reveal { from { opacity: 0; } }
+
+/* ---------- panel ---------- */
+.panel-head { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.pn-sec { border-radius: 10px; box-shadow: none; }
+.ptab { border-radius: 6px; font-size: 13px; padding: 5px 10px; }
+.ptab.on { background: var(--bg-active); box-shadow: none; }
+
+/* ---------- home: pi beside a serif greeting, composer, a few starters, a quiet status line ---------- */
+.home.lobby { padding-top: 12vh; }
+.lobby .hello { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 22px; text-align: center; }
+.lobby .hello h1 { font-size: 38px; line-height: 1.15; }
+.pi-card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+[data-theme="dark"] .pi-card { background: none; }
+.pi-card .pi-hero-btn { padding: 0; margin: 0; flex: none; }
+.qs-row { justify-content: center; margin-top: 12px; }
+.card.qs { border-radius: 8px; padding: 6px 11px 6px 9px; color: var(--text-2); background: none; }
+.card.qs .card-title { color: var(--text-2); font-weight: 500; font-size: 13.5px; }
+.card.qs .ic { color: var(--muted); }
+.card.qs:hover { background: var(--bg-hover); }
+.pi-line { min-height: 20px; margin-top: 12px; text-align: center; font-size: 13px; color: var(--muted); }
+.pi-say { font-family: var(--serif); font-style: italic; font-size: 14px; color: var(--text-2); animation: pop 0.2s var(--ease); }
+.pi-status { font-weight: 500; }
+.pi-status i { box-shadow: none; }
+.pi-status.ok { display: none; }
+.lobby-sec { margin-top: 40px; }
+.lobby-sec h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 8px 2px; }
+.recent, .act-list, .act-tile, .out-card { border-radius: 12px; box-shadow: none; }
+.rr-icon { border-radius: 8px; width: 34px; height: 34px; background: var(--bg-hover); color: var(--text-2); }
+.rr-icon .ic { width: 17px; height: 17px; }
+.pav { box-shadow: none; }
+.pav .pres { box-shadow: 0 0 0 2px var(--bg); }
+
+/* ---------- people, answers, notifications ---------- */
+.tm-text { border-radius: 12px; }
+.tm.me .tm-text { border-radius: 12px; background: var(--bg-bubble); }
+.share-btn, .act-pill { border-radius: 8px; }
+.act-pill { background: none; }
+.checked-by { border-radius: 8px; }
+.verify { border-radius: 10px; }
+.bp-cta { border-radius: 10px; }
+.at-n { font-weight: 400; }
+.term { border-bottom-width: 1px; }
+
+@media (max-width: 820px) {
+  .app { padding: 0; gap: 0; }
+  .sb-collapse { display: none; }
+  .home.lobby { padding-top: 6vh; }
+  .lobby .hello h1 { font-size: 28px; }
+  .lobby .hello { justify-content: flex-start; text-align: left; }
+  .qs-row { justify-content: flex-start; }
+  .pi-line { text-align: left; }
+  .msg-actions { flex-wrap: wrap; row-gap: 8px; }
+  .msg-actions .msg-model { order: 1; }
+  .msg-actions .answer-tools { order: 2; flex-basis: 100%; margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---------- second pass: square-ish chips, green for "done", quiet when nothing's happening ---------- */
+.model-btn { border-color: transparent; }
+.model-btn:hover { background: var(--bg-hover); }
+.mi-tag, .filter, .pn-tool, .status { border-radius: 6px; }
+.choice { border-radius: 8px; border-color: var(--border); }
+.steps-head .done-ic { background: var(--accent-weak); color: var(--accent); }
+.plan-item .full, [data-theme="dark"] .plan-item .full { background: var(--sage); color: var(--sage-ink); box-shadow: none; }
+.st-pill:not(.need):not(.run) { display: none; }
+.new-chat { background: none; border-color: transparent; font-weight: 550; }
+.new-chat:hover { background: var(--bg-hover); }
+.pc-status.with-pi, .pc-status.viewing, .who-s.viewing { color: var(--ok); }
+.pav.p-viewing .pres { background: #22a06b; }
+.swatch { background: none; box-shadow: none; border-radius: 10px; }
+.swatch:hover { transform: none; background: var(--bg-hover); }
+.swatch.on { box-shadow: none; border-color: var(--text); }
+.swatches { gap: 6px; }
+.new-chat:not(:hover) { background: none; border-color: transparent; box-shadow: none; }
+.swatch { min-width: 54px; padding: 6px 4px 5px; }
+
+/* ---------- corners: like Pi Roam's boxes (the Earendil pi tokens' --semantic-dimension-radius-small, 0.1875rem): every box,
+   card, menu, field, button and chip nearly square; only round things stay round (avatars, dots, the switch, counters) ---------- */
+:root { --box-radius: 0.1875rem; }
+:where(body *):not(svg, svg *, .pav, .pres, .avatar, .ws-dot, .mdl-dot, .st, .st-dot, .dot, .dot-need, .done-ic, .full, .ring, .spin, .spinner, .bell-n, .switch, .pi-status i, .new-chat .ic) {
+  border-radius: var(--box-radius) !important;
+}
+:root .sidebar, :root .main, :root .panel { border-radius: 0 !important; }

@@ -1,0 +1,141 @@
+/* pi the moss sprite: shape colors, idle motion, moods (data-mood), boop, home hero, color swatches. */
+
+.pi { position: relative; display: inline-block; flex: none; width: var(--pi-size, 32px); height: var(--pi-size, 32px); line-height: 0; }
+.pi svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.pi svg * { transform-box: view-box; }
+
+.pi .pi-g0 { stop-color: var(--pi-hi); }
+.pi .pi-g1 { stop-color: var(--pi-body); }
+.pi .pi-g2 { stop-color: var(--pi-deep); }
+.pi .pi-body { stroke: var(--pi-deep); stroke-opacity: 0.35; stroke-width: 1.2; }
+.pi .pi-gloss { fill: #fff; opacity: 0.38; }
+.pi .pi-legs path { fill: var(--pi-deep); }
+.pi .pi-arm ellipse { fill: var(--pi-body); stroke: var(--pi-deep); stroke-opacity: 0.45; stroke-width: 1.2; }
+.pi .pi-leaf-blade { fill: var(--pi-leaf); }
+.pi .pi-vein { fill: none; stroke: var(--pi-leaf-dk); stroke-width: 1.4; stroke-linecap: round; opacity: 0.8; }
+.pi .pi-stem { fill: none; stroke: var(--pi-leaf-dk); stroke-width: 2.4; stroke-linecap: round; }
+.pi .pi-eye-open ellipse, .pi .pi-m-open, .pi .pi-m-o { fill: var(--pi-ink); }
+.pi .pi-glint { fill: #fff; }
+.pi .pi-glint.small { opacity: 0.7; }
+.pi .pi-eye-happy path, .pi .pi-eye-closed path, .pi .pi-m-smile, .pi .pi-m-wobble { fill: none; stroke: var(--pi-ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.pi .pi-cheek { fill: var(--pi-cheek); opacity: 0.6; }
+.pi .pi-shadow { fill: #000; opacity: 0.16; }
+.pi .pi-sweat { fill: #9ed3ff; stroke: #5aa9e6; stroke-width: 0.8; }
+.pi .pi-think circle { fill: var(--pi-deep); opacity: 0.25; }
+.pi .pi-ask circle { fill: #fff; stroke: var(--pi-deep); stroke-width: 1.4; }
+.pi .pi-ask text { font: 700 15px/1 var(--font, system-ui), sans-serif; fill: var(--pi-ink); }
+.pi .pi-spark path { fill: #ffd76a; }
+.pi .pi-zzz text { font: 800 13px/1 var(--font, system-ui), sans-serif; fill: var(--pi-ink); opacity: 0.6; }
+.pi .pi-zzz text + text { font-size: 17px; }
+.pi .pi-heart { fill: #ff7a9a; }
+
+/* hidden until a mood shows them */
+.pi .pi-eye-happy, .pi .pi-eye-closed, .pi .pi-m-open, .pi .pi-m-o, .pi .pi-m-wobble,
+.pi .pi-sweat, .pi .pi-think, .pi .pi-ask, .pi .pi-spark, .pi .pi-zzz, .pi .pi-heart { display: none; }
+
+/* idle life: float, breathe the shadow, blink, sway the leaf */
+.pi .pi-float { animation: pi-float 3.2s ease-in-out infinite; animation-delay: var(--pi-phase, 0ms); }
+.pi .pi-shadow { transform-origin: 60px 113px; animation: pi-shadow 3.2s ease-in-out infinite; animation-delay: var(--pi-phase, 0ms); }
+.pi .pi-eye-open { transform-origin: 60px 68px; animation: pi-blink 5.4s infinite; animation-delay: var(--pi-phase, 0ms); }
+.pi .pi-leaf { transform-origin: 60px 34px; animation: pi-sway 4.6s ease-in-out infinite; animation-delay: var(--pi-phase, 0ms); }
+.pi .pi-arm-l { transform-origin: 30px 67px; }
+.pi .pi-arm-r { transform-origin: 90px 67px; transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.pi .pi-eyes { transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.pi .pi-look { transition: transform 0.12s linear; }
+.pi .pi-squish { transform-origin: 60px 110px; }
+.pi.still .pi-float, .pi.still .pi-shadow, .pi.still .pi-leaf { animation: none; }
+
+@keyframes pi-float { 50% { transform: translateY(-3.5px); } }
+@keyframes pi-shadow { 50% { transform: scale(0.84); opacity: 0.1; } }
+@keyframes pi-blink { 0%, 93%, 100% { transform: scaleY(1); } 95.5% { transform: scaleY(0.08); } }
+@keyframes pi-sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3.5deg); } }
+
+/* moods */
+.pi[data-mood="wave"] .pi-arm-r { animation: pi-wave 0.5s ease-in-out 4 alternate; }
+.pi[data-mood="wave"] .pi-m-smile { display: none; }
+.pi[data-mood="wave"] .pi-m-open { display: inline; }
+@keyframes pi-wave { from { transform: rotate(-128deg); } to { transform: rotate(-168deg); } }
+
+.pi[data-mood="think"] .pi-eyes { transform: translate(2.2px, -2.6px); }
+.pi[data-mood="think"] .pi-think { display: inline; }
+.pi[data-mood="think"] .pi-think circle { animation: pi-dots 1.2s ease-in-out infinite; }
+.pi[data-mood="think"] .pi-think circle:nth-child(2) { animation-delay: 0.2s; }
+.pi[data-mood="think"] .pi-think circle:nth-child(3) { animation-delay: 0.4s; }
+@keyframes pi-dots { 40% { opacity: 0.85; } }
+
+.pi[data-mood="work"] .pi-float { animation-duration: 1.1s; }
+.pi[data-mood="work"] .pi-shadow { animation-duration: 1.1s; }
+.pi[data-mood="work"] .pi-leaf { animation-duration: 0.55s; }
+.pi[data-mood="work"] .pi-eyes { transform: translate(0, 1.8px); }
+
+.pi[data-mood="wait"] .pi-ask { display: inline; animation: pi-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); transform-origin: 102px 22px; }
+.pi[data-mood="wait"] .pi-arm-r { transform: rotate(-150deg); }
+.pi[data-mood="wait"] .pi-eyes { transform: scale(1.08); transform-origin: 60px 68px; }
+.pi[data-mood="wait"] .pi-m-smile { display: none; }
+.pi[data-mood="wait"] .pi-m-o { display: inline; }
+@keyframes pi-pop { from { transform: scale(0.2); opacity: 0; } }
+
+.pi[data-mood="happy"] .pi-eye-open { display: none; }
+.pi[data-mood="happy"] .pi-eye-happy { display: inline; }
+.pi[data-mood="happy"] .pi-m-smile { display: none; }
+.pi[data-mood="happy"] .pi-m-open { display: inline; }
+.pi[data-mood="happy"] .pi-spark { display: inline; }
+.pi[data-mood="happy"] .pi-spark path { transform-box: fill-box; transform-origin: center; animation: pi-twinkle 1.1s ease-in-out infinite; }
+.pi[data-mood="happy"] .pi-spark path:nth-child(2) { animation-delay: 0.35s; }
+.pi[data-mood="happy"] .pi-spark path:nth-child(3) { animation-delay: 0.7s; }
+.pi[data-mood="happy"] .pi-float { animation: pi-hop 0.9s cubic-bezier(0.3, 0, 0.4, 1) infinite; }
+@keyframes pi-twinkle { 0%, 100% { transform: scale(0.3); opacity: 0.2; } 50% { transform: scale(1); opacity: 1; } }
+@keyframes pi-hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-7px); } }
+
+.pi[data-mood="oops"] .pi-sweat { display: inline; animation: pi-drip 1.6s ease-in infinite; }
+.pi[data-mood="oops"] .pi-m-smile { display: none; }
+.pi[data-mood="oops"] .pi-m-wobble { display: inline; }
+@keyframes pi-drip { 0% { transform: translateY(-2px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(6px); opacity: 0; } }
+
+.pi[data-mood="sleep"] .pi-eye-open { display: none; }
+.pi[data-mood="sleep"] .pi-eye-closed { display: inline; }
+.pi[data-mood="sleep"] .pi-m-smile { display: none; }
+.pi[data-mood="sleep"] .pi-m-o { display: inline; transform: scale(0.7); transform-origin: 60px 79px; }
+.pi[data-mood="sleep"] .pi-zzz { display: inline; }
+.pi[data-mood="sleep"] .pi-zzz text { animation: pi-zz 2.4s ease-in-out infinite; }
+.pi[data-mood="sleep"] .pi-zzz text + text { animation-delay: 0.6s; }
+.pi[data-mood="sleep"] .pi-float { animation-duration: 5s; }
+@keyframes pi-zz { 0% { opacity: 0; transform: translate(0, 4px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(4px, -6px); } }
+
+.pi.boop .pi-squish { animation: pi-squish 0.55s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.pi.boop .pi-heart { display: inline; animation: pi-heart 0.95s ease-out forwards; transform-origin: 60px 16px; }
+@keyframes pi-squish { 0% { transform: scale(1); } 30% { transform: scale(1.14, 0.86); } 60% { transform: scale(0.94, 1.07); } 100% { transform: scale(1); } }
+@keyframes pi-heart { 0% { transform: translateY(6px) scale(0.4); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(-12px) scale(1.1); opacity: 0; } }
+
+:root.calm .pi *, :root.calm .pi { animation: none !important; transition: none !important; }
+
+/* ---------- where pi lives ---------- */
+.msg-avatar.has-pi { width: 36px; height: 36px; background: none; box-shadow: none; border-radius: 0; margin: -5px 0 0 -4px; }
+
+.pi-hero-btn { border-radius: 50%; padding: 4px; transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.pi-hero-btn:hover { transform: translateY(-2px) rotate(-3deg); }
+.pi-hero-btn:active { transform: scale(0.96); }
+.pi-bubble {
+  position: relative; max-width: 300px; padding: 10px 14px; border-radius: 16px; text-align: left;
+  font-size: 14px; line-height: 1.4; color: var(--text);
+  background: var(--glass, var(--bg-elev)); border: 1px solid var(--glass-edge, var(--border));
+  box-shadow: 0 0 0 1px var(--border), var(--glass-hi, none), 0 10px 26px -10px rgba(0, 0, 0, 0.25);
+  -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%);
+}
+.pi-bubble::before {
+  content: ""; position: absolute; left: -6px; top: 50%; width: 12px; height: 12px; margin-top: -6px; transform: rotate(45deg);
+  background: inherit; border-left: 1px solid var(--border); border-bottom: 1px solid var(--border);
+}
+.pi-bubble.pop { animation: pi-bubble 0.32s cubic-bezier(0.2, 1.3, 0.4, 1); }
+@keyframes pi-bubble { from { opacity: 0; transform: translateY(4px) scale(0.96); } }
+
+.set-row.stack { flex-direction: column; align-items: stretch; gap: 10px; }
+.swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+.swatch {
+  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 6px 5px; border-radius: 14px; min-width: 62px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--p-btn1) 45%, transparent), color-mix(in srgb, var(--p-btn2) 25%, transparent));
+  border: 1px solid var(--border); font-size: 11.5px; color: var(--text-2);
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.18s;
+}
+.swatch:hover { transform: translateY(-2px); }
+.swatch.on { color: var(--text); font-weight: 600; border-color: var(--p-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-btn2) 40%, transparent); }

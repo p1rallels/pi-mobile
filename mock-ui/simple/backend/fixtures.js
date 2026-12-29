@@ -1,53 +1,6 @@
-// Fake data and scripted answers for the simple-layout mock. Nothing here talks to a server: every number is sample data.
-
-// Everything here is made up: a demo company and person, and generic names for the company systems pi reads from.
-export const ORG = { name: "Example Co", logo: null };
-export const USER = { name: "Alex", fullName: "Alex Rivera", initials: "AR", email: "alex@example.com" };
-
-const P = (d, extra = "") => `<path d="${d}"${extra}/>`;
-export const ICONS = {
-	plus: P("M12 5v14M5 12h14"),
-	undo: P("M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"),
-	grid: P("M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"),
-	plug: P("M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"),
-	terminal: P("M4 17l6-5-6-5M12 19h8"),
-	search: P("M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM21 21l-4.3-4.3"),
-	settings: P("M4 7h16M4 17h16") + P("M9 5a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM15 15a2 2 0 1 0 0 4a2 2 0 1 0 0-4z", ' fill="var(--bg-elev)"'),
-	menu: P("M4 6h16M4 12h16M4 18h16"),
-	panel: P("M3 5h18v14H3zM15 5v14"),
-	x: P("M6 6l12 12M18 6L6 18"),
-	paperclip: P("M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"),
-	send: P("M12 19V5M5 12l7-7 7 7"),
-	stop: P("M7 7h10v10H7z", ' fill="currentColor"'),
-	check: P("M5 12l5 5L20 7"),
-	chevron: P("M6 9l6 6 6-6"),
-	chevronRight: P("M9 6l6 6-6 6"),
-	file: P("M14 3H6v18h12V7zM14 3v4h4"),
-	download: P("M12 4v12M6 10l6 6 6-6M4 20h16"),
-	copy: P("M9 9h11v11H9zM5 15H4V4h11v1"),
-	retry: P("M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"),
-	thumbUp: P("M7 11v9H4v-9zM7 11l4-8a2 2 0 0 1 3 2l-1 5h6a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 17.8 20H7"),
-	thumbDown: P("M17 13V4h3v9zM17 13l-4 8a2 2 0 0 1-3-2l1-5H5a2 2 0 0 1-2-2.3l1.2-6A2 2 0 0 1 6.2 4H17"),
-	wallet: P("M3 7h18v12H3zM3 7l3-3h12M16 13h2"),
-	scale: P("M12 3v18M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0zM8 21h8"),
-	list: P("M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"),
-	shield: P("M12 3l8 3v6c0 5-3.5 8-8 9c-4.5-1-8-4-8-9V6z"),
-	table: P("M3 5h18v14H3zM3 10h18M3 15h18M9 5v14"),
-	fileText: P("M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6"),
-	clock: P("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v5l3 2"),
-	lock: P("M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"),
-	compare: P("M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"),
-	at: P("M16 12a4 4 0 1 1-8 0a4 4 0 1 1 8 0zM16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-3.5 7.1"),
-	external: P("M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"),
-	alert: P("M12 3l10 18H2zM12 10v4M12 17h.01"),
-	order: P("M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"),
-	sparkle: P("M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"),
-	folder: P("M3 6h6l2 2h10v11H3z"),
-};
-
-export function icon(name, cls = "ic") {
-	return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] ?? ""}</svg>`;
-}
+// Mock-only fixtures: the sample company data, scripted answers, teammates, models and accounts that backend/mock.js
+// serves through the backend contract (backend/contract.js). The UI never imports this file; a real backend replaces it.
+// Everything here is made up: generic names for the company systems pi reads from, sample clients and numbers.
 
 /** kind: data = company databases, read-only and always on (pi queries them through our APIs); app = acts as the person,
  * needs their sign-in. status: connected | signin */
@@ -72,8 +25,14 @@ export const CONNECTIONS = [
 		status: "signin", access: "Asks before any change", checked: null,
 		can: ["Open your Word, Excel and PowerPoint files in OneDrive or SharePoint", "Update a workbook or document (asks you first)", "Save files to your OneDrive"],
 	},
+	{
+		id: "slack", provider: "Slack", name: "Slack", short: "S", color: "#4a154b", what: "Channels & messages",
+		status: "signin", access: "Asks before posting", checked: null, channels: ["#ops", "#finance", "#client-service", "#general"],
+		can: ["Find and summarize messages in your channels", "Draft a message (asks before posting)", "Share a file pi made"],
+	},
 ];
 
+/** How each tool looks in steps and badges (the plain-name table the real backend would serve). */
 export const TOOL_META = {
 	...Object.fromEntries([...SOURCES, ...CONNECTIONS].map((c) => [c.id, c])),
 	files: { id: "files", name: "Your files", short: "F", color: "#64748b" },
@@ -480,4 +439,47 @@ export const SEED = [
 	{ title: null, daysAgo: 1, text: "What does Blue Harbor hold right now?", attachments: [] },
 	{ title: null, daysAgo: 3, text: "What do we owe Orion Trading for this week?", attachments: [] },
 	{ title: null, daysAgo: 6, text: "Fix the date in this agreement", attachments: [{ name: "NDA - Orion.pdf", size: 182000, type: "application/pdf" }] },
+];
+
+// Claude models pi can use, newest of each family. `pace` only slows or speeds up the demo; `thorough` adds double-checks.
+export const MODELS = [
+	{ id: "claude-fable-5-2", name: "Claude Fable 5.2", family: "Fable", version: "5.2", color: "#7d62c9", desc: "Most capable. For the hardest, longest tasks.", speed: 1, pace: 1.45, thorough: true },
+	{ id: "claude-opus-5-5", name: "Claude Opus 5.5", family: "Opus", version: "5.5", color: "#c4623d", desc: "Deep thinker. Double-checks numbers before it answers.", speed: 2, pace: 1.25, thorough: true },
+	{ id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", family: "Sonnet", version: "5.5", color: "#b8862c", desc: "Great for most things. Quick and careful.", speed: 3, pace: 1, thorough: false, recommended: true },
+	{ id: "claude-haiku-5-5", name: "Claude Haiku 5.5", family: "Haiku", version: "5.5", color: "#4f8fca", desc: "Quickest. Simple lookups and short answers.", speed: 4, pace: 0.7, thorough: false },
+];
+export const DEFAULT_MODEL = "claude-sonnet-5-5";
+
+// Made-up teammates for the demo. presence: "with-pi" | "online" | "away" | "viewing"; knows: the tools whose answers they can check.
+export const TEAM = [
+	{ id: "sophia", name: "Sophia Park", first: "Sophia", initials: "SP", role: "Operations", color: "#7c5cd6", presence: "with-pi",
+		knows: ["risk", "trading"], sees: "the risk system", checkNote: "Matches what I see in the risk system. Marked it checked." },
+	{ id: "gaby", name: "Gaby Ruiz", first: "Gaby", initials: "GR", role: "Finance", color: "#2f8f6b", presence: "online",
+		knows: ["ledger"], sees: "the trade ledger", checkNote: "Same total in the trade ledger. Looks right to me." },
+	{ id: "enrique", name: "Enrique Soto", first: "Enrique", initials: "ES", role: "Client service", color: "#d0743c", presence: "away",
+		knows: ["clients"], sees: "the client directory", checkNote: "The client details look right." },
+	{ id: "irais", name: "Irais Luna", first: "Irais", initials: "IL", role: "Tech help", color: "#3a7bd5", presence: "with-pi",
+		knows: [], sees: "the system logs", checkNote: "Nothing odd on the tech side. All good." },
+];
+
+// Plain-language meanings for words in pi's answers. Tap a dotted word to see one.
+export const GLOSSARY = [
+	{ term: "hedge", re: /\bhedg(?:e|ed|es|ing)\b/i, def: "A trade we make with a provider to cover a client's trade, so a price move doesn't cost us money." },
+	{ term: "LP", re: /\b(?:LPs?|liquidity providers?)\b/, def: "Liquidity provider: a bank or exchange we trade with to cover (hedge) client trades." },
+	{ term: "net", re: /\bnet\b/i, def: "What's left after adding up everything owed both ways. One number instead of many." },
+	{ term: "mark", re: /\b(?:last )?mark\b/i, def: "The latest price the risk system uses to value a holding." },
+	{ term: "fill", re: /\bfill(?:s|ed)?\b/i, def: "The part of an order that actually traded, at a price." },
+	{ term: "USDT", re: /\bUSDT\b/, def: "Tether: a stablecoin meant to stay worth one US dollar." },
+	{ term: "USDC", re: /\bUSDC\b/, def: "USD Coin: a stablecoin meant to stay worth one US dollar." },
+	{ term: "reconcile", re: /\breconcil(?:e|ed|es|ing|iation)\b/i, def: "Comparing two records of the same thing and explaining any gap between them." },
+	{ term: "spread", re: /\bspread\b/i, def: "The gap between the buy and sell price. Part of how we earn on a trade." },
+	{ term: "settle", re: /\bsettl(?:e|ed|es|ing|ement)\b/i, def: "When the money or crypto actually moves after a trade." },
+];
+
+// Repeat tasks the server runs for you (needs a scheduler in the real build).
+export const ROUTINES = [
+	{ id: "docs", title: "Missing documents", when: "8:00 AM", status: "done", notify: true,
+		result: "2 clients are missing documents: Blue Harbor (proof of address) and Orion Trading (signed fee schedule)." },
+	{ id: "handover", title: "End-of-day handover", when: "4:00 PM", status: "scheduled", notify: false,
+		result: "Runs at 4:00 PM: open trades, what we owe each client, and anything waiting on you." },
 ];

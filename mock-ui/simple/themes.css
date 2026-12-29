@@ -1,0 +1,45 @@
+/* Color themes. Each sets the palette (--p-*) and pi's colors (--pi-*); glass.css and pi.css read them.
+   Written as [data-palette] (not just :root) so a swatch can preview its own theme. */
+
+:root, [data-palette="forest"] {
+  --p-backdrop: #090d0b; --p-glow1: rgba(126, 200, 170, 0.24); --p-glow2: rgba(86, 150, 126, 0.18); --p-ring: rgba(176, 232, 208, 0.07);
+  --p-slab1: 22, 30, 26; --p-slab2: 12, 17, 15;
+  --p-canvas: #f4f5f0; --p-canvas-dk: #101412; --p-tint: rgba(150, 214, 182, 0.2);
+  --p-accent: #2b6a4c; --p-accent-dk: #a3d7b6; --p-weak: #e2efe6; --p-btn1: #c6ead2; --p-btn2: #9fd2b0; --p-ink: #0c2016;
+  --pi-body: #a6d7a4; --pi-hi: #e3f6dc; --pi-deep: #5f9a66; --pi-leaf: #4e9a5c; --pi-leaf-dk: #33713f; --pi-cheek: #f49b9b; --pi-ink: #1f2b22;
+}
+[data-palette="ocean"] {
+  --p-backdrop: #070b12; --p-glow1: rgba(110, 170, 235, 0.26); --p-glow2: rgba(70, 120, 195, 0.2); --p-ring: rgba(170, 210, 250, 0.07);
+  --p-slab1: 18, 26, 40; --p-slab2: 10, 15, 25;
+  --p-canvas: #f2f5f9; --p-canvas-dk: #0e131b; --p-tint: rgba(140, 190, 245, 0.22);
+  --p-accent: #1f5f9e; --p-accent-dk: #9cc8f2; --p-weak: #e1ecf8; --p-btn1: #c7def8; --p-btn2: #95bfec; --p-ink: #0b1d33;
+  --pi-body: #9ccbf0; --pi-hi: #e4f2fd; --pi-deep: #5a8dbf; --pi-leaf: #3c9a8e; --pi-leaf-dk: #27706a; --pi-cheek: #f5a3b6; --pi-ink: #172434;
+}
+[data-palette="sunset"] {
+  --p-backdrop: #120a0a; --p-glow1: rgba(242, 150, 108, 0.27); --p-glow2: rgba(205, 90, 118, 0.2); --p-ring: rgba(255, 200, 170, 0.07);
+  --p-slab1: 38, 23, 22; --p-slab2: 23, 13, 13;
+  --p-canvas: #f9f4ef; --p-canvas-dk: #171010; --p-tint: rgba(250, 182, 140, 0.24);
+  --p-accent: #a8462a; --p-accent-dk: #f4b393; --p-weak: #f8e6db; --p-btn1: #ffd5b8; --p-btn2: #f5aa83; --p-ink: #3a1206;
+  --pi-body: #f6bb92; --pi-hi: #fde6d2; --pi-deep: #c87f58; --pi-leaf: #6c9c4c; --pi-leaf-dk: #4b7333; --pi-cheek: #ee7a84; --pi-ink: #2e1a14;
+}
+[data-palette="lavender"] {
+  --p-backdrop: #0d0914; --p-glow1: rgba(170, 140, 242, 0.27); --p-glow2: rgba(120, 90, 205, 0.2); --p-ring: rgba(212, 192, 255, 0.07);
+  --p-slab1: 29, 22, 42; --p-slab2: 16, 12, 25;
+  --p-canvas: #f5f3fa; --p-canvas-dk: #121019; --p-tint: rgba(192, 172, 252, 0.22);
+  --p-accent: #5b3fa6; --p-accent-dk: #c8b6f6; --p-weak: #ece6f9; --p-btn1: #ddd0fa; --p-btn2: #b9a3ef; --p-ink: #1d0f3d;
+  --pi-body: #c5b3f3; --pi-hi: #efe8fe; --pi-deep: #8a73c6; --pi-leaf: #64a27a; --pi-leaf-dk: #437a56; --pi-cheek: #f39cc0; --pi-ink: #231a35;
+}
+[data-palette="sakura"] {
+  --p-backdrop: #120a0e; --p-glow1: rgba(245, 160, 192, 0.27); --p-glow2: rgba(200, 110, 152, 0.18); --p-ring: rgba(255, 206, 226, 0.07);
+  --p-slab1: 39, 22, 31; --p-slab2: 23, 13, 18;
+  --p-canvas: #fbf4f6; --p-canvas-dk: #171014; --p-tint: rgba(250, 182, 204, 0.24);
+  --p-accent: #a83e66; --p-accent-dk: #f5b1c9; --p-weak: #f9e3eb; --p-btn1: #ffd3e1; --p-btn2: #f4a5bf; --p-ink: #3d0d1f;
+  --pi-body: #f8bfd0; --pi-hi: #fee9f0; --pi-deep: #ce8199; --pi-leaf: #7aa863; --pi-leaf-dk: #557f42; --pi-cheek: #ee7b97; --pi-ink: #33191f;
+}
+[data-palette="graphite"] {
+  --p-backdrop: #0b0b0c; --p-glow1: rgba(205, 205, 215, 0.14); --p-glow2: rgba(150, 150, 162, 0.12); --p-ring: rgba(232, 232, 242, 0.06);
+  --p-slab1: 27, 27, 29; --p-slab2: 15, 15, 17;
+  --p-canvas: #f4f4f3; --p-canvas-dk: #121213; --p-tint: rgba(205, 205, 210, 0.18);
+  --p-accent: #2f3236; --p-accent-dk: #d6d8dc; --p-weak: #e9e9ea; --p-btn1: #ecedef; --p-btn2: #c9cbcf; --p-ink: #141518;
+  --pi-body: #cbced3; --pi-hi: #f3f4f6; --pi-deep: #8b9096; --pi-leaf: #6d9a74; --pi-leaf-dk: #4b7351; --pi-cheek: #f0a3a3; --pi-ink: #1d1f22;
+}
