@@ -10,6 +10,7 @@ const mimeTypes = new Map([
 	[".js", "text/javascript; charset=utf-8"],
 	[".json", "application/json; charset=utf-8"],
 	[".svg", "image/svg+xml"],
+	[".woff2", "font/woff2"],
 ]);
 
 // /public/* serves the real frontend (public/), so mock pages run the shipped canvas engine and styles.

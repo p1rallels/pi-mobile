@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>pi</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f7d74'/%3E%3Ctext x='16' y='23' font-size='20' font-family='sans-serif' font-weight='700' fill='white' text-anchor='middle'%3E%CF%80%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/simple/simple.css" />
+  <link rel="stylesheet" href="/simple/themes.css" />
+  <link rel="stylesheet" href="/simple/pi.css" />
+  <link rel="stylesheet" href="/simple/collab.css" />
+  <link rel="stylesheet" href="/simple/fonts.css" />
+  <link rel="stylesheet" href="/simple/flat.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar" aria-label="Sidebar">
+      <div class="sb-top">
+        <div class="brand"><span class="brand-logo">π</span><span class="brand-name" id="brand-name"></span></div>
+        <button class="icon-btn sb-collapse" id="sb-collapse" aria-label="Collapse sidebar" title="Collapse sidebar (⌘B)"><span data-icon="panel"></span></button>
+        <button class="icon-btn sb-close" id="sb-close" aria-label="Close menu"></button>
+      </div>
+      <div class="sb-status" id="sb-status" aria-live="polite"></div>
+      <button class="new-chat" id="new-chat" title="New chat"><span data-icon="plus"></span><span class="lbl">New chat</span></button>
+      <nav class="sb-nav">
+        <button class="sb-link" data-nav="agents" title="Agents &amp; skills"><span data-icon="grid"></span><span class="lbl">Agents &amp; skills</span></button>
+        <button class="sb-link" data-nav="connections" title="Connections"><span data-icon="plug"></span><span class="lbl">Connections</span><span class="sb-badge" id="conn-badge" hidden></span></button>
+        <button class="sb-link" data-nav="activity" title="What pi did today"><span data-icon="activity"></span><span class="lbl">Activity</span></button>
+        <button class="sb-link" data-nav="advanced" id="nav-advanced" title="Advanced" hidden><span data-icon="terminal"></span><span class="lbl">Advanced</span></button>
+      </nav>
+      <div class="sb-search" title="Search chats"><span data-icon="search"></span><input id="chat-search" type="search" placeholder="Search chats" aria-label="Search chats" /></div>
+      <div class="sb-chats" id="chat-list" aria-label="Chats"></div>
+      <div class="sb-bottom">
+        <button class="ws-row" id="open-workspace" data-status="ready" aria-label="Your private workspace" title="Your private workspace">
+          <span class="ws-ic" data-icon="lock"></span>
+          <span class="ws-text"><span class="ws-t">Your private workspace</span><span class="ws-s" id="ws-status"></span></span>
+          <span class="ws-dot"></span>
+        </button>
+        <button class="me" id="open-settings" aria-label="Settings" title="Settings">
+          <span class="avatar" id="me-avatar"></span>
+          <span class="me-text"><span class="me-name" id="me-name"></span><span class="me-sub" id="me-sub"></span></span>
+          <span data-icon="settings"></span>
+        </button>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+
+    <main class="main" id="main">
+      <header class="topbar">
+        <button class="icon-btn only-mobile" id="sb-open" aria-label="Open menu"><span data-icon="menu"></span></button>
+        <div class="topbar-title" id="topbar-title"></div>
+        <div class="topbar-actions">
+          <div class="viewers" id="viewers" hidden></div>
+          <button class="btn share-btn" id="share-btn" hidden title="Let a teammate see this chat"><span data-icon="users"></span><span class="lbl">Share</span></button>
+          <button class="icon-btn bell" id="bell" aria-label="Notifications" aria-haspopup="dialog"><span data-icon="bell"></span><span class="bell-n" id="bell-n" hidden></span></button>
+          <button class="icon-btn" id="panel-toggle" aria-label="Show progress and files" hidden><span data-icon="panel"></span></button>
+        </div>
+      </header>
+      <div class="banner" id="banner" role="status" aria-live="polite" hidden></div>
+      <div class="view" id="view"></div>
+    </main>
+
+    <aside class="panel" id="panel" aria-label="Progress and files" hidden>
+      <div class="panel-head">
+        <div class="panel-tabs" id="panel-tabs" role="tablist"></div>
+        <button class="icon-btn" id="panel-close" aria-label="Hide panel"><span data-icon="x"></span></button>
+      </div>
+      <div class="panel-body" id="panel-body"></div>
+    </aside>
+  </div>
+
+  <div class="drop-overlay" id="drop-overlay" hidden><div><span data-icon="paperclip"></span>Drop files to attach</div></div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <div class="modal-wrap" id="modal" hidden></div>
+  <div class="signin-wrap" id="signin" hidden></div>
+  <input type="file" id="file-input" multiple hidden />
+
+  <script>
+    // If startup fails (e.g. the backend can't be reached), say so on the page instead of leaving it blank.
+    addEventListener("error", (e) => {
+      if (window.__simpleMock || document.getElementById("boot-error")) return;
+      const box = document.createElement("div");
+      box.id = "boot-error";
+      box.setAttribute("role", "alert");
+      box.style.cssText = "position:fixed;inset:auto 16px 16px 16px;z-index:999;padding:12px 14px;border-radius:3px;background:#2a1414;color:#f6d4d1;font:13px/1.5 system-ui";
+      box.textContent = "pi couldn't start: " + (e.error?.message || e.message);
+      document.body.append(box);
+    });
+  </script>
+  <script type="module" src="/simple/app.js"></script>
+</body>
+</html>

@@ -77,3 +77,40 @@ knobs (query string):
 - `seed=S`: different fake content; `reset=1`: forget the stored camera
 
 gestures: pinch or ctrl+wheel zooms at the cursor (20-200%), wheel on empty canvas and cmd+wheel anywhere pan, drag empty canvas or cmd+drag anywhere pans, drag a title bar to move a tile, its right/bottom edge or corner to resize, double-click empty canvas for a new tile, esc aborts the focused tile. `window.__canvasMock` exposes the canvas for the e2e and perf harness.
+
+## simple layout (non-technical teammates)
+
+`http://127.0.0.1:8787/simple.html` is a clickable Claude-style layout for people who don't code, shaped for a shared
+server where everyone signs in with their work Google account and gets their own private workspace (one sandbox per
+person, so a mistake in one can't reach anyone else). Nothing about the person, the company or the data is written into
+the UI: it all comes through one backend seam.
+
+- **`simple/backend/contract.js`**: the one shape the UI talks to. Chat is pi-web's own wire format (`agent_event`,
+  `state_patch`, `extension_ui_request` in; `prompt` / `abort` / `set_model` commands and `ui-response` out); what pi-web
+  doesn't send yet is proposed there as `x_*` fields. Every other service (sign-in, team, workspace, files, people's own
+  accounts, routines, double-check) has a capability flag: off means the UI hides that feature.
+- **`simple/backend/mock.js`** (default): sample data and scripted answers from `simple/backend/fixtures.js` (a made-up
+  company and company systems), played out as pi-web events.
+- **`simple/backend/piweb.js`**: pi-web's real endpoints (`/api/sessions`, `/events`, `/command`, `/ui-response`,
+  `/api/models`); services the server doesn't have yet are off. Open `simple.html?backend=piweb` on a pi-web origin.
+- **Who you are** comes from the sign-in (the mock asks for a name and work email in place of Google); a missing name is
+  worked out from the email, the company name from the email's domain unless configured
+  (`localStorage["pi-simple.brand"] = {"name", "logo"}`), and anything unknown shows a neutral placeholder.
+- **Try a backend without some services:** `localStorage["pi-simple.mockCaps"] = '{"team": false, "workspace": false}'`.
+
+- **Sign in with Google** (the server's front door), then "getting your private workspace ready". `?signin=1` shows it
+  again; Settings → Sign out too.
+- **Home:** one "what do you need?" box and task cards. `/` picks an agent or skill, `@` one of your apps.
+- **Plain-language steps** instead of tool calls, a progress / files / tools panel, Stop mid-answer (or Esc), and
+  Settings → Show technical details for the exact calls.
+- **Approve before change, and undo after:** a Sheet or Excel update shows the exact cells and waits for Approve;
+  once made, **Undo changes** puts the previous values back.
+- **Your private workspace** (sidebar, bottom): what it is, storage, how long files are kept, **Restart** (fixes
+  stuck or slow; chats and files stay) and **Restore my files** to an earlier time (newer files are kept aside). Only
+  that person's workspace is affected.
+- **Connections:** each person's own Google Workspace and Microsoft 365 sign-in. Company data is built in, so it only
+  shows in the steps that say where a number came from.
+- **Settings → Demo only → Busy server:** the next message waits in line, as when many people use pi at once.
+
+tests/e2e/simple_mock.e2e.js walks sign-in, an approved change and its undo, a workspace restart, a busy server, a UI
+that adapts to who signs in and to the services a backend has, and the pi-web event format of chat traffic.
